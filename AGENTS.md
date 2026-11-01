@@ -135,6 +135,6 @@ Do these for each page added, no exceptions:
 
 ## Verification habits
 
-- Never trust dates or URLs from notes. Verify against the source.
+- Verify talk dates and URLs against the source page before publishing.
 - Never link the known fake CI4CC video y8E4e--jWCs.
 - Write commit messages in the imperative mood.
