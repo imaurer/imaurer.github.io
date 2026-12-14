@@ -2,6 +2,33 @@
 
 2026-05-06 · Dev in the Details #11 · https://www.imaurer.com/talks/dev-in-the-details-11/
 
+> Ian talks with Dev about building trustworthy AI agents for cancer care. They cover the pre-LLM clinical NLP era, the open-source BioMCP project, and what separates an agent from a workflow. They close on AI and labor displacement.
+
+- Video: https://www.youtube.com/watch?v=KwvmrmsQFDg
+- Tags: agents, precision-oncology, BioMCP, llm, healthcare, mcp
+
+## Key takeaways
+
+- GenomOncology deploys on-prem and integrates with hospital back-end systems such as the EHR, LIMS, and CTMS.
+- Pre-LLM clinical NLP required an ensemble of OCR, regexes, BERT-based models, and UMLS dictionary matching, plus human-in-the-loop review.
+- Vision-capable LLMs turn barely legible scanned pathology reports into clean markdown for a fraction of a cent.
+- An agent gets a goal, a focused set of tools, and skills for a task whose steps are not known ahead of time. A known sequence of steps belongs in a workflow.
+- BioMCP uses fewer tokens and returns more consistent results than letting a model write its own API clients on the fly.
+- GenomOncology codifies trials and patients into a knowledge graph and turns trial matching into a sub-millisecond search problem.
+- Automating one narrow radiology task raised demand for radiologists. Ian calls this the Jevons paradox and expects it in medical coding and software engineering too.
+
+## Summary
+
+Ian Maurer is CTO of GenomOncology. The company is 14 years old, based in Cleveland, and builds precision-oncology software. The software helps molecular pathologists turn raw sequencing data into reports and treatment recommendations. It runs on-prem and integrates with hospital systems.
+
+Ian walks through the pre-LLM NLP years. From 2015 to 2020 the team combined OCR, regexes, BERT-based models, and dictionary matching against UMLS, then added human review to catch the mistakes. Vision-capable LLMs now read even a barely legible scanned pathology report and return clean markdown for a tiny cost. Ian calls document understanding a solved problem and says the team can now focus on genomic insights.
+
+Ian explains BioMCP, his open-source connector to public biomedical data sources such as PubMed, ClinicalTrials.gov, and variant databases. He gives it away because code and public information carry no business value on their own. He defines an agent as an LLM in a loop with a goal, a focused set of tools, and skills. A task with known steps belongs in a workflow instead.
+
+Dev and Ian close on labor displacement. Ian points to Geoffrey Hinton's radiology prediction. Automating one narrow task made radiology cheaper, and demand for radiologists went up. Ian expects the same pattern in medical coding and software engineering.
+
+## Transcript
+
 ### Introductions
 
 **Dev:** Hi everyone and welcome back to Devin the Details, the show where we try to cut through the AI hype and focus on what it takes to build and deploy intelligent systems in the real world. Today's episode is a little bit different and I'm really looking forward to it. When we talk about agents, LLMs and enterprise workflows on this show, uh what usually happens is, you know, we work focus on how different enterprises and organizations are thinking about their production deployments of AI, the security and risk profiles around them. But today we're going to be talking about what happens when you take those same ideas and apply them to something that's even higher stakes, like cancer treatment.

@@ -2,16 +2,59 @@
 
 2026-09-10 · GenomOncology engineering talk · https://www.imaurer.com/talks/pangopup-splice-prediction/
 
+> A splice prediction model takes about four seconds per variant on a CPU, which does not work when every patient's variants need scoring. PangoPup compiles four billion already-published scores into a memory-mapped index that answers in 0.441 microseconds. This talk covers the index, the model fallback behind it, and the process boundary that keeps a GPL model out of a commercial product.
+
+- Video: https://www.youtube.com/watch?v=1rf-sMUZiP8
+- Tags: PangoPup, splicing, rust, genomics, open-source
+
+## Key takeaways
+
+- Splice prediction is a real input to variant classification. A mutation near an exon boundary can change the protein, and ACMG evidence codes depend on knowing that.
+- The model is the easy part. Pangolin takes about four seconds per variant on a CPU, and GPU capacity is expensive, so running it per patient at scale does not work.
+- Reuse beat recompute. Someone had already scored roughly 19,000 genes and published about four billion rows to Zenodo, which removed the need to rent GPUs at all.
+- A purpose-built index beats a general one. Rather than SQLite or a generic key-value store, PangoPup compiles the dump into the smallest record that answers exactly one query shape: median 0.441 microseconds, about 12 MiB for a single-variant call.
+- The fallback still has to be correct. Insertions, deletions, and lookup misses run the real model on the CPU, and SQLite stores the result so the same variant never costs a second inference.
+- Licensing is an architecture problem. Pangolin is GPL, so PangoPup isolates it behind one process boundary reached as a CLI or an HTTP service. Nothing links across that line.
+- Measurements come with their conditions. The numbers are warm-page-cache observations on one Linux laptop, not cross-host guarantees.
+
+## Summary
+
+Classifying a variant for a cancer or rare disease patient means working out what that variant does to the protein. Sometimes the answer is splicing: a mutation near the edge of an exon changes how the RNA gets cut and pasted, and a different protein comes out. Machine learning models predict this well. Running one on every variant, for every patient, is where it falls apart.
+
+This talk walks through PangoPup, an open-source Rust service built on the Pangolin splice model. Pangolin takes about four seconds per variant on a CPU, and GPUs are expensive. Someone had already run the model across roughly 19,000 genes and published about four billion scores to Zenodo, so PangoPup compiles that dump into a purpose-built, memory-mapped index. A covered single-base change answers with a median of 0.441 microseconds in about 12 MiB of memory. Anything the index cannot hold runs the real model on the CPU, and SQLite keeps that answer so it never runs twice.
+
+The second half covers licensing as an engineering problem. Pangolin is GPL, and a commercial product cannot absorb that. PangoPup puts the model behind one process boundary, reached as a CLI or an HTTP service, so nothing links across it. The talk ends on where a splice score actually goes: ACMG evidence codes, and the calibration work that stands between a raw score and a defensible classification.
+
+## Chapters
+
+- 00:00:00 What PangoPup is
+- 00:00:24 What splice prediction actually is
+- 00:02:40 SpliceAI, and why we cannot ship it
+- 00:03:21 The Broad's lookup site does not scale
+- 00:04:02 Pangolin is open, and it is GPL
+- 00:06:11 Without a GPU, the model is slow
+- 00:06:41 One process boundary contains the GPL
+- 00:08:01 The architecture
+- 00:08:36 Someone already computed the scores
+- 00:09:26 Inside the 15 GB index
+- 00:10:06 Non-SNVs run the model once
+- 00:10:31 Why a purpose-built index beats a general one
+- 00:12:22 Four seconds to 0.441 microseconds
+- 00:13:27 The CLI and the service
+- 00:14:15 Turning a splice score into ACMG evidence
+
+## Transcript
+
 > An internal engineering talk, recorded and cut to Ian's section. Timestamps match the published video. Transcript from local Whisper; proper nouns corrected, otherwise verbatim.
 
-## What PangoPup is
+### What PangoPup is
 
 [00:00:00] Okay, so PangoPup is a new open source project from GenomOncology.
 [00:00:05] And the problem is we need splice predictions for ACMG guideline, sorry, ACMG variant prediction.
 [00:00:13] And the core challenge is how do we do that in a way that is viable from a commercial
 [00:00:21] entity perspective.
 
-## What splice prediction actually is
+### What splice prediction actually is
 
 [00:00:24] So first, what is splice prediction?
 [00:00:27] So it's the idea that there's obviously there's exons, right?
@@ -35,7 +78,7 @@
 [00:02:34] So that's high level how I understand splice prediction, which once again, good enough for software development work.
 [00:02:39] There are other models and libraries out there.
 
-## SpliceAI, and why we cannot ship it
+### SpliceAI, and why we cannot ship it
 
 [00:02:45] SpliceAI seems to be the one that was most cited by papers where people are actually
 [00:02:51] validating these models and trying to use them in their pipelines or what have you.
@@ -46,7 +89,7 @@
 [00:03:16] I didn't look into that.
 [00:03:17] But those are two kind of strikes against it.
 
-## The Broad's lookup site does not scale
+### The Broad's lookup site does not scale
 
 [00:03:21] There's a website called The Broad, or there's an institution called The Broad.
 [00:03:26] They have a website.
@@ -60,7 +103,7 @@
 [00:03:54] And if you start banging on it with your agents or your API calls, they're not going to be very happy with you.
 [00:04:00] They'll block you pretty fast.
 
-## Pangolin is open, and it is GPL
+### Pangolin is open, and it is GPL
 
 [00:04:02] And then there's Pangolin. So Pangolin is a model someone else trained, open sourced, great.
 [00:04:09] You know, written in Python and PyTorch, fine. But it's GPL license. So GPL, for those that don't
@@ -93,7 +136,7 @@
 [00:06:06] So we'll talk more about that in a moment.
 [00:06:08] So we built, so we got Pangolin.
 
-## Without a GPU, the model is slow
+### Without a GPU, the model is slow
 
 [00:06:11] The other major problem with Pangolin is that it's slow because it is a GPL, it is a model,
 [00:06:16] it's a machine learning model.
@@ -106,7 +149,7 @@
 [00:06:34] So that was the major concern we had with Pangolin in the first place.
 [00:06:39] So let's get into it.
 
-## One process boundary contains the GPL
+### One process boundary contains the GPL
 
 [00:06:41] So the first solution is the GPL problem.
 [00:06:44] So what we need to do is separate ourselves from the Pangolin model and the Pangolin code.
@@ -133,7 +176,7 @@
 [00:07:51] And hopefully now the code is a little bit easier and he can talk you through how that works.
 [00:07:56] But basically, we're deploying PangoPup as either a service or a CLI.
 
-## The architecture
+### The architecture
 
 [00:08:01] And then the architecture is like this so that we can actually get the performance things that we need.
 [00:08:07] Right. So roughly PangoPup takes, you know, Pangolin the model takes about four seconds or eight seconds, depending on, you know, what your machine is and what the speed of your CPU is.
@@ -141,7 +184,7 @@
 [00:08:23] But the basic gist is given a chromosome start ref alt, GRCh38, you send that in and we can actually use this pre-computed SNV index.
 [00:08:34] so you know me and matt were talking on slack and be like oh what we should do is
 
-## Someone already computed the scores
+### Someone already computed the scores
 
 [00:08:40] look at pre-calculating everything and matt was smart and he googled it and someone did it
 [00:08:46] so um so we already have that that data set uh it's up on a website called Zenodo which has a
@@ -150,7 +193,7 @@
 [00:09:07] into this TSV file. And the TSV file was big, giant, a big, giant thing. Um, so I download and
 [00:09:16] basically turn this 13 gigabyte zip file, uh, into an index file. And so, um, and so that,
 
-## Inside the 15 GB index
+### Inside the 15 GB index
 
 [00:09:26] That index file is, I think it's about 15 gigs maybe.
 [00:09:30] Maybe I have that on another slide.
@@ -164,14 +207,14 @@
 [00:09:51] You get a chromosome start ref alt in.
 [00:09:53] And if it's an S and V and it's in the region, right, it's in one of those genes in the region that could be a splice window, it hits that pre-computed index and gives you a value.
 
-## Non-SNVs run the model once
+### Non-SNVs run the model once
 
 [00:10:06] If it's not, if it's an indel or it's a miss because it's not within one of those ranges, it'll do a call and return back the value.
 [00:10:14] But it also has a little SQLite cache as well, just to make things faster if you happen to be hitting the same variant over and over again for some reason by accident.
 [00:10:23] And so then it returns the values back, hopefully as fast as possible.
 [00:10:30] And then, yeah.
 
-## Why a purpose-built index beats a general one
+### Why a purpose-built index beats a general one
 
 [00:10:31] And so what's the index?
 [00:10:33] Well, this index is actually kind of like this secret thing I've been doing recently for a bunch of stuff to make things faster for some prototypes that I'm working on that I hopefully can get pushed into the knowledge project in the future.
@@ -195,7 +238,7 @@
 [00:12:13] searching. This is not optimized for searching. This is, I know what I have. I got this chromosome
 [00:12:18] start ref all, and I want you to give it to me in the fastest possible way. And what I'm getting is
 
-## Four seconds to 0.441 microseconds
+### Four seconds to 0.441 microseconds
 
 [00:12:24] 0.441 microseconds for P50, which means my median, right? So my median time is 0.44
 [00:12:32] for microseconds instead of four seconds.
@@ -217,7 +260,7 @@
 [00:13:16] I didn't try to be fancy there because my assumption is this cache will have 1,000 things in it or 10,000 things in it,
 [00:13:23] and the performance isn't nearly as critical.
 
-## The CLI and the service
+### The CLI and the service
 
 [00:13:27] And then there's a CLI.
 [00:13:29] So you can call it as a CLI.
@@ -232,7 +275,7 @@
 [00:14:09] to do.
 [00:14:10] It seemed like good ideas to me, so it talked me into it, and we added those features.
 
-## Turning a splice score into ACMG evidence
+### Turning a splice score into ACMG evidence
 
 [00:14:15] And then the goal is really this ACMG evidence, right?
 [00:14:18] So we're trying to figure out how to classify variants, and if a variant causes a weird

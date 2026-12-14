@@ -2,6 +2,10 @@
 
 2026-10-07 · https://www.imaurer.com/writing/why-i-built-thinkthen/
 
+> Jev gave code a cheap, fast way to ask a question about text and get a probability back. ThinkThen wraps its three classifiers in ten plain functions, a command-line tool and 24 bindings. This post covers why I built it, what it gets wrong, and where it fits in cancer care.
+
+- Tags: ThinkThen, Jev, decision models, Rust, DuckDB
+
 ![The ThinkThen launch card. The Beatles go in, ten functions come out, and each row shows one recorded answer with its probability.](/images/why-i-built-thinkthen.png)
 
 Code sees characters. A program can hold the string "Abbey Road" and never know that Abbey Road is an album, that "Octopus's Garden" is on it, or that Ringo Starr sings it. Search matches letters. A model knows things.

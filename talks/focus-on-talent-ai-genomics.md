@@ -2,6 +2,45 @@
 
 2024-03-07 · Bell Falls Search Focus On Talent Podcast · https://www.imaurer.com/talks/focus-on-talent-ai-genomics/
 
+> Ian joins Ron Laneve on the Bell Falls Search podcast to trace a nonlinear career from a Commodore 64 to CTO of GenomOncology. They cover the founding of the company, biomarker-driven trial matching, and career advice for students and experienced engineers. Ian closes with his view of generative AI as a new form of automation.
+
+- Video: https://www.youtube.com/watch?v=48eQ6sYNU8s
+- Tags: career, precision-oncology, ai, cleveland, hard-problems
+
+## Key takeaways
+
+- Ian picked the lower-status department at Lockheed Martin because it held the hardest problems, and hard problems became his career filter.
+- GenomOncology formed after 2011 papers showed genomic analysis could guide cancer treatment but took six months per patient.
+- The knowledge base curates about 13,000 clinical trials at the biomarker level, with rules covering disease type, biomarker combinations, and prior therapies.
+- Community oncologists see every cancer type, so they need decision-support software more than specialists at large cancer centers.
+- Students should take on substantial projects, practice deep work, and combine two or three skills into a rare package.
+- Ian calls generative AI a new form of automation, and he pairs it with symbolic expert systems to build trustworthy AI.
+- Resumes should say what you did and what problems you solved, not list technologies or team memberships.
+
+## Summary
+
+Ron Laneve runs Bell Falls Search and has known Ian since 1999, when Ian became his first executive-search placement. Ian walks through the career: a Commodore 64 with a BASIC interpreter, computer engineering at Syracuse, and a Lockheed Martin internship that paid for his master's degree. Ian chose the web-documentation group over the higher-status sonar department because the web group held the hardest problems. He then moved to Cleveland, spent nine months at a big consulting firm, tried independent consulting, and in April 2004 joined the small firm where he met Brad, his boss ever since. That firm grew through mergers into a thousand-person agency, and Ian shipped e-commerce sites for Sterling Jewelers, Tractor Supply, and HH Gregg before joining GenomOncology.
+
+Ian retells the GenomOncology founding. Papers in 2011 showed genomic analysis could guide cancer treatment, but the analysis took six months while sequencing costs fell faster than Moore's Law. The joke was a thousand-dollar genome and a hundred-thousand-dollar analysis. The company got a molecular pathology report down to fifteen minutes, then kept pulling the next problem off the client's list. The knowledge base now curates about 13,000 clinical trials at the biomarker level, with expert-system rules over disease, biomarkers, and prior therapy, plus a real-world evidence database for comparing treatment outcomes.
+
+Ian gives students the same advice he followed. Take on substantial projects, because nothing meaningful comes out of a twenty-hour effort. Practice deep work, design a maker's schedule, and build a rare combination of skills. For experienced candidates, he names his pet peeve: resumes that list technologies or team memberships without saying what the person actually did.
+
+On AI, Ian argues both camps win. Generative models scale up on GPUs while symbolic expert systems supply codified knowledge, and the two combine like system-one and system-two thinking. He calls generative AI a powerful new form of automation rather than true intelligence, and he describes building the GenomOncology assistant: a chatbot grounded in the curated knowledge base with an accountable human expert in the loop.
+
+## Chapters
+
+- 00:00:04 Introduction
+- 00:02:06 The nonlinear career path
+- 00:06:14 Follow the hard problems
+- 00:07:06 Founding GenomOncology
+- 00:10:05 Biomarkers, drugs, and clinical trials
+- 00:15:58 Advice for students
+- 00:20:25 AI, expert systems, and automation
+- 00:27:42 Advice for experienced talent
+- 00:29:46 Book recommendations
+
+## Transcript
+
 > This transcript is unedited YouTube auto-captions with speaker labels added by hand; proper nouns corrected, otherwise expect missing punctuation and mis-heard words.
 
 ### Introduction

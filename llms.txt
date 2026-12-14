@@ -1,35 +1,56 @@
 # Ian Maurer
 
-> Ian Maurer is CTO of GenomOncology. He writes about AI agents doing real biomedical work: precision oncology, curated knowledge graphs, and the tools that ground language models. This site collects his writing, talks, papers, and projects. Every page below has a raw Markdown twin at the listed URL, and https://www.imaurer.com/llms-full.txt concatenates all of them in one fetch.
+> Ian Maurer is CTO of GenomOncology. He writes about AI agents doing real biomedical and software engineering work: precision oncology, curated knowledge graphs, decision models, and the tools that ground language models. Every local entry below has a raw Markdown twin at the listed URL, and https://www.imaurer.com/llms-full.txt concatenates all local entries in one fetch.
+
+## Author
+
+- [About](https://www.imaurer.com/about/): Bio and background
+- [GitHub](https://github.com/imaurer): Open-source code and gists
+- [X](https://x.com/imaurer): Updates and technical notes
+- [LinkedIn](https://www.linkedin.com/in/ianmaurer/): Professional profile
+- [RSS Feed](https://www.imaurer.com/rss.xml): Recent posts, talks, projects, and papers
 
 ## Writing
 
-- [Why I Built ThinkThen](https://www.imaurer.com/writing/why-i-built-thinkthen.md): why Jev changed the economics of asking questions about text, and the ten functions ThinkThen wraps around it
-- [Red, Green, Remove: Outside-In Tests for Coding Agents](https://www.imaurer.com/writing/red-green-remove-outside-in-tests.md): describe behavior first, grow tests red-green, and remove the scaffolding before landing
-- [Coding Agent Proof Spirals](https://www.imaurer.com/writing/coding-agent-proof-spirals.md): how coding agents fall into writing checks of their checks, and how to stop it
-- [Using grammars to constrain llama.cpp output](https://www.imaurer.com/writing/llama-cpp-grammars.md): grammars cut malformed JSON to zero in a biomedical extraction pipeline
-- [What is a Custom GPT?](https://www.imaurer.com/writing/what-is-a-custom-gpt.md): the parts, history, benefits, and risks of OpenAI's Custom GPTs
+- [Terminal Paste Boundaries and Voice Dictation](https://www.imaurer.com/writing/terminal-paste-boundaries.md): Why Wispr Flow Smart Formatting triggers Enter mid-sentence in Antigravity CLI over iPad and Termius, how terminal bracketed paste boundaries actually work, and a 200-line Python PTY wrapper that fixes it.
+- [Why I Built ThinkThen](https://www.imaurer.com/writing/why-i-built-thinkthen.md): Jev gave code a cheap, fast way to ask a question about text and get a probability back. ThinkThen wraps its three classifiers in ten plain functions, a command-line tool and 24 bindings. This post covers why I built it, what it gets wrong, and where it fits in cancer care.
+- [Coding Agent Proof Spirals](https://www.imaurer.com/writing/coding-agent-proof-spirals.md): Coding agents on long tasks sometimes start writing checks of their checks. This post describes that proof spiral, why workflow rules cause it, and how to stop it. The full skill is a gist you can drop into your own agent setup.
+- [Red, Green, Remove: Outside-In Tests for Coding Agents](https://www.imaurer.com/writing/red-green-remove-outside-in-tests.md): Coding agents write a small test for every step and never clean up. Cleanup skills help, but the better move is to stop making the pile. This post describes behavior first, grows tests red-green, and removes the scaffolding before landing.
+- [What is a Custom GPT?](https://www.imaurer.com/writing/what-is-a-custom-gpt.md): Custom GPTs wrap ChatGPT with a name, instructions, knowledge files, and API actions. This post explains each configurable part and traces the product announcements that led to them. It also weighs the benefits and risks of building one.
+- [Using grammars to constrain llama.cpp output](https://www.imaurer.com/writing/llama-cpp-grammars.md): Grammars constrain llama.cpp output token by token. My biomedical extraction pipeline went from 15 to 20 percent malformed JSON to none. Extraction accuracy improved by about 25 percent.
 
 ## Talks
 
-- [Introducing ThinkThen](https://www.imaurer.com/talks/introducing-thinkthen.md): launch talk on ThinkThen, Jev, Beatles Bench and retrieval-augmented decisions
-- [PangoPup: Splice Prediction We Can Ship](https://www.imaurer.com/talks/pangopup-splice-prediction.md): engineering talk on compiling four billion published splice scores into a microsecond index
-- [Most AI Agents Are Toys. These Ones Treat Cancer](https://www.imaurer.com/talks/dev-in-the-details-11.md): Dev in the Details interview on agents for cancer care and BioMCP
-- [BioMCP: Biomedical Model Context Protocol](https://www.imaurer.com/talks/biomcp-st-jude.md): St. Jude talk on grounding language models with trusted biomedical tools
-- [Precision Oncology, Convergence of Genomics and AI, and Improving Cancer Care](https://www.imaurer.com/talks/lay-of-the-land-172.md): Lay of the Land interview on the GenomOncology story
-- [The Intersection of AI and Genomic Analysis](https://www.imaurer.com/talks/focus-on-talent-ai-genomics.md): Bell Falls Search interview on a nonlinear career, GenomOncology, and AI as automation
-- [Building GPT Actions with FastAPI and Pydantic](https://www.imaurer.com/talks/talk-python-456.md): Talk Python episode on custom GPTs and OpenAPI-driven actions
-- [Grounding Medical Q&A using ChatGPT Plugins and Knowledge Graphs](https://www.imaurer.com/talks/ci4cc-chatgpt-plugins.md): CI4CC talk on grounding medical answers with a curated knowledge graph
-- [Python in Biology and Genomics](https://www.imaurer.com/talks/talk-python-154.md): Talk Python episode on the Python stack behind cancer genomics
+- [Introducing ThinkThen](https://www.imaurer.com/talks/introducing-thinkthen.md): Ian introduces ThinkThen, an open-source library that turns System One decision models like TypeSafe's Jev into ten plain functions. The talk walks through each function on Beatles questions, shows ThinkThen in Bash, 24 languages and three databases, and covers blind spots, retrieval-augmented decisions and use cases.
+- [PangoPup: Splice Prediction We Can Ship](https://www.imaurer.com/talks/pangopup-splice-prediction.md): A splice prediction model takes about four seconds per variant on a CPU, which does not work when every patient's variants need scoring. PangoPup compiles four billion already-published scores into a memory-mapped index that answers in 0.441 microseconds. This talk covers the index, the model fallback behind it, and the process boundary that keeps a GPL model out of a commercial product.
+- [Most AI Agents Are Toys. These Ones Treat Cancer](https://www.imaurer.com/talks/dev-in-the-details-11.md): Ian talks with Dev about building trustworthy AI agents for cancer care. They cover the pre-LLM clinical NLP era, the open-source BioMCP project, and what separates an agent from a workflow. They close on AI and labor displacement.
+- [BioMCP: Biomedical Model Context Protocol](https://www.imaurer.com/talks/biomcp-st-jude.md): A language model connected to trusted tools and curated data beats a stand-alone chatbot for biomedical research. This talk introduces BioMCP and demos live trial search, literature review, and variant interpretation. It closes with a look at validated agents running behind hospital firewalls.
+- [Precision Oncology, Convergence of Genomics and AI, and Improving Cancer Care](https://www.imaurer.com/talks/lay-of-the-land-172.md): Ian joins Jeffrey Stern on this Cleveland podcast to tell the GenomOncology story. They cover the falling cost of genome sequencing and the pathology workbench that about fifty labs use. Ian explains why clinical decision support needs curated knowledge behind the language model.
+- [Building GPT Actions with FastAPI and Pydantic](https://www.imaurer.com/talks/talk-python-456.md): Ian returns to Talk Python To Me to explain custom GPTs. FastAPI and Pydantic generate the OpenAPI spec that powers a GPT's actions, and most of the work goes into endpoint and field descriptions. The episode also surveys prompt engineering, RAG, and local models as of early 2024.
+- [The Intersection of AI and Genomic Analysis](https://www.imaurer.com/talks/focus-on-talent-ai-genomics.md): Ian joins Ron Laneve on the Bell Falls Search podcast to trace a nonlinear career from a Commodore 64 to CTO of GenomOncology. They cover the founding of the company, biomarker-driven trial matching, and career advice for students and experienced engineers. Ian closes with his view of generative AI as a new form of automation.
+- [Grounding Medical Q&A using ChatGPT Plugins and Knowledge Graphs](https://www.imaurer.com/talks/ci4cc-chatgpt-plugins.md): Language models hallucinate on medical questions because they predict what an answer should sound like. This 2023 CI4CC talk connects ChatGPT to a curated knowledge graph through a plugin. The grounded answers carry source URLs, and the ungrounded ones confuse melanoma stages.
+- [Python in Biology and Genomics](https://www.imaurer.com/talks/talk-python-154.md): Ian talks with Michael Kennedy about Python in cancer genomics. GenomOncology uses Django, spaCy, and AsyncIO to interpret genomic variants and match patients to trials and therapies. The episode walks through the biology in plain terms first.
 
 ## Papers
 
-- [Cancer Informatics for Cancer Centers: Sharing Ideas on How to Build an AI-Ready Informatics Ecosystem for Radiation Oncology](https://www.imaurer.com/papers/ci4cc-ai-ready-informatics.md): what cancer centers need before AI can help in the clinic
-- [The My Cancer Genome clinical trial data model and trial curation workflow](https://www.imaurer.com/papers/my-cancer-genome-trial-curation.md): structuring cancer trials so software can match patients to them
-- [AACR Project GENIE: Powering Precision Medicine through an International Consortium](https://www.imaurer.com/papers/aacr-project-genie.md): the shared registry of real-world cancer genomic and clinical data
+- [Cancer Informatics for Cancer Centers: Sharing Ideas on How to Build an AI-Ready Informatics Ecosystem for Radiation Oncology](https://www.imaurer.com/papers/ci4cc-ai-ready-informatics.md): This report distills a CI4CC symposium on precision medicine in radiation oncology. It shares lessons for data acquisition, management, representation, and sharing. Those lessons prepare radiation oncology for safe integration of AI into clinical care.
+- [The My Cancer Genome clinical trial data model and trial curation workflow](https://www.imaurer.com/papers/my-cancer-genome-trial-curation.md): Cancer trials describe eligibility in free text. This paper presents a structured data model and curation workflow that turn trials into computable records of disease, biomarker, and treatment cohorts. Curators applied it to more than 5,000 oncology trials published on My Cancer Genome.
+- [AACR Project GENIE: Powering Precision Medicine through an International Consortium](https://www.imaurer.com/papers/aacr-project-genie.md): AACR Project GENIE pools clinical-grade cancer genomic data and clinical outcomes from institutions worldwide into one shared registry. The first public release covered about 19,000 samples. Early analysis estimated that more than 30 percent of tumors carry a clinically actionable alteration.
 
 ## Projects
 
-- [Precision Oncology Platform (POP)](https://www.imaurer.com/projects/precision-oncology-platform.md): GenomOncology's knowledge-graph matching engine for clinical decision support
-- [BioMCP](https://www.imaurer.com/projects/biomcp.md): open-source biomedical tool layer for AI assistants and agents
-- [PangoPup](https://www.imaurer.com/projects/pangopup.md): open-source Rust service for local Pangolin splice predictions
+- [Precision Oncology Platform (POP)](https://www.imaurer.com/projects/precision-oncology-platform.md): GenomOncology's clinical decision-support platform. It matches a patient's tumor profile against curated knowledge of biomarkers, therapies, and clinical trials.
+- [BioMCP](https://www.imaurer.com/projects/biomcp.md): An open-source Python library, CLI, and MCP server that gives AI assistants and agents access to biomedical sources: ClinicalTrials.gov, PubMed/PubTator, MyVariant.info, cBioPortal, OncoKB, and FDA adverse-event data.
+- [PangoPup](https://www.imaurer.com/projects/pangopup.md): An open-source, GPL-licensed Rust service that runs the Pangolin model locally for fast splice predictions on GRCh38 variants.
+
+## Elsewhere
+
+- [From BRAF V600E to 3D Protein Context in 3 BioMCP Commands](https://biomcp.org/blog/variant-structure-in-commands/): Three BioMCP commands take BRAF V600E from a plain variant name to residue-level protein context. The output joins UniProt, InterPro, PDB structures, AlphaFold, and Cancerhotspots.
+- [Daraxonrasib: Exploring a Breakthrough Cancer Drug in 6 BioMCP Commands](https://biomcp.org/blog/daraxonrasib-six-commands/): Revolution Medicines reported a striking survival benefit for daraxonrasib in metastatic pancreatic cancer. Six BioMCP commands trace the drug from mechanism to trials, eligibility, and safety data.
+- [KRAS G12C Treatment Landscape in 7 Commands](https://biomcp.org/blog/kras-g12c-treatment-landscape/): An AI agent chains 7 BioMCP commands to build a treatment picture for a KRAS G12C lung cancer patient. The run covers targeted drugs, FDA safety data, recruiting trials, and resistance mechanisms.
+- [Navigate 200 Million Published Articles with BioMCP](https://biomcp.org/blog/biomcp-pubmed-articles/): BioMCP federates PubMed, Semantic Scholar, Europe PMC, and PubTator3 into one article command. You can search, read, triage papers, and traverse citation graphs from the terminal.
+- [Generate Charts Easily from Study Data](https://biomcp.org/blog/biomcp-charts/): BioMCP compiles 12 chart types into its binary. One command renders cBioPortal study data as a PNG, an SVG, or a chart in the terminal.
+- [Healthcare Agents Need Skills, Not Just Models](https://biomcp.org/blog/skillbench-biomcp-skills/): Curated skills lift healthcare agent pass rates from 34 percent to 86 percent on SkillBench. BioMCP ships one skill that covers more than 30 biomedical sources.
+- [cBioPortal Study Analytics in BioMCP](https://biomcp.org/blog/cbioportal-study-analytics/): BioMCP downloads cBioPortal study datasets and runs analytics locally. The same commands produce survival analysis, co-occurrence tests, cohort comparisons, and charts.
+- [We Deleted 35 Tools and Our Agent Got Better](https://biomcp.org/blog/we-deleted-35-tools/): We rebuilt BioMCP from 36 MCP tools into one CLI command. The change cut context window overhead by 95 percent. The agent got faster, cheaper, and more accurate.
+- [What is a Variant Call Format (VCF) File?](https://genomoncology.com/blog/what-is-a-variant-call-format-vcf-file/): DNA sequencing pipelines record the genetic variants they find in a VCF file. This post walks through the header, the columns, and the genotype fields.

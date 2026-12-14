@@ -2,6 +2,10 @@
 
 2026-10-05 · https://www.imaurer.com/writing/red-green-remove-outside-in-tests/
 
+> Coding agents write a small test for every step and never clean up. Cleanup skills help, but the better move is to stop making the pile. This post describes behavior first, grows tests red-green, and removes the scaffolding before landing.
+
+- Tags: coding agents, testing, skills
+
 ![Two panels. While building, many small scaffolding tests sit inside nested rings. Once landed, the inside is nearly empty, a bold ring of behavior tests wraps the outside, and a few edge-case tests remain.](/images/red-green-remove-outside-in-tests.png)
 
 The OpenClaw team reported deleting around 400,000 lines of their own tests without much change in code coverage. That number stuck with me. Models love writing a test for every tiny change, and they rarely clean up after themselves.

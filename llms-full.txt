@@ -1,6 +1,123 @@
+# Terminal Paste Boundaries and Voice Dictation
+
+2026-12-14 · https://www.imaurer.com/writing/terminal-paste-boundaries/
+
+> Why Wispr Flow Smart Formatting triggers Enter mid-sentence in Antigravity CLI over iPad and Termius, how terminal bracketed paste boundaries actually work, and a 200-line Python PTY wrapper that fixes it.
+
+- Tags: coding agents, terminal, tmux, antigravity, developer tools
+
+![Terminal paste boundaries diagram comparing three paths into Antigravity CLI: tmux paste-buffer wraps lines in bracketed paste markers and stays in the prompt; Wispr Flow on iPadOS through Termius sends a raw 386-byte burst with bare carriage returns and submits early; agy-wrap intercepts the burst in a PTY and adds the paste markers so the full block stays in the prompt.](/images/terminal-paste-boundaries.png)
+
+I have been spending time in Google's Antigravity CLI (`agy` 1.5.30) with Gemini 4 Neon. Antigravity is a genuinely good terminal agent, and Neon is a very strong model. One small snag jumped out right away when I used it from an iPad over SSH: dictating a bulleted list with Wispr Flow Smart Formatting sent half my prompt on the very first newline.
+
+This is a December 14, 2026 bug. Google will probably add paste-burst handling to `agy` within a month. The workaround will have a short shelf life, yet the root cause shows something worth understanding about how terminals draw the boundary between typing and pasting.
+
+## The symptom and the clue
+
+My mobile setup has four hops: iPadOS running Wispr Flow (with Smart Formatting turned on for paragraphs and bullet lists), into Termius over SSH, into `tmux 3.4` on Ubuntu 24.04, into `agy`.
+
+Every time I finished speaking and tapped Done, Wispr Flow inserted a formatted block with blank lines and bullet points. Inside Claude Code, the whole block stayed in the prompt box. Inside `agy`, the first newline acted like pressing Enter and fired off an incomplete sentence.
+
+Then I noticed the clue that cracked the problem open. Inside `tmux`, copying a multi-line block and pasting it with `prefix ]` worked inside `agy` every time. Five lines or 22,000 characters landed cleanly in the prompt without submitting.
+
+## How bracketed paste boundaries work
+
+A terminal stream is just bytes. Without extra signaling, a carriage return (`\r`) from your keyboard looks identical to a carriage return inside a pasted paragraph.
+
+Modern terminals solve this with bracketed paste mode. On startup, a TUI sends `ESC[?2004h` to ask the terminal for paste boundaries. Once enabled, the terminal wraps every paste in two invisible markers:
+
+- `ESC[200~` before the pasted bytes start.
+- `ESC[201~` after the pasted bytes end.
+
+Everything between those two markers stays inside the editor buffer. Bare newlines outside the markers trigger Enter.
+
+That explains why `tmux`'s `prefix ]` worked inside `agy`. By default, `prefix ]` runs `paste-buffer -p`. The `-p` flag checks whether the pane requested bracketed paste and wraps the buffer in `ESC[200~ ... ESC[201~`. Antigravity CLI already handles bracketed paste properly.
+
+## Where Wispr Flow drops the markers
+
+Checking `tmux list-clients` confirmed that Termius (`libghostty` on iPadOS) negotiates bracketed paste (`bpaste`) with `tmux`. Normal clipboard paste carries the markers.
+
+Voice dictation on iPadOS takes a different path. When you tap Done in Wispr Flow, the third-party keyboard injects text through the iOS keyboard text-insertion API rather than a clipboard paste. Termius sees keyboard input instead of a paste event, so it skips `ESC[200~` and blasts the entire multi-line string down SSH in one raw burst.
+
+Logging the bytes arriving at `agy` confirmed it directly:
+
+```text
+[    204.0ms] OUT bpaste_enabled=True
+[ 202854.7ms] IN len=386 bpaste=True real=False data=b"All right, we're going to try this and see..."
+```
+
+All 386 bytes of a bulleted dictation arrived in a single `read()` with zero paste markers.
+
+Three nearby features look like fixes at first glance, yet none of them close the gap cleanly:
+
+- **`tmux` `assume-paste-time`:** `tmux` detects fast character bursts, yet it only skips `tmux` keybindings during the burst. It never adds `ESC[200~ ... ESC[201~` to the forwarded bytes.
+- **Antigravity Vim mode:** Turning on `editorMode: "vim"` (with `vimInsertFirst: false`) maps `Enter` to a newline while in Insert mode, so Wispr Flow stops submitting early. Each new prompt starts in Normal mode, though. Forget to press `i` before saying "what", and Vim executes `w`, `h`, `a`, leaving only `"t"` in the box.
+- **Client-side burst heuristics:** Claude Code and Codex CLI catch unbracketed fast bursts inside the TUI itself. Until `agy` adds the same heuristic, raw `\r` bytes in an unbracketed burst trigger submit.
+
+## Fixing it at the PTY boundary
+
+Because `agy` already obeys bracketed paste, we do not need to change `agy` or remember Vim mode keys. A small Python PTY wrapper can sit transparently in front of `agy` and add the missing boundary markers whenever an unbracketed burst arrives:
+
+```python
+# Single typed chars pass through untouched
+if is_single_utf8_char(data):
+    return data
+
+# Hold bare Enter 40ms for split streams
+if data in (b"\r", b"\n"):
+    self.pending_enter = data
+    return b""
+
+# Unbracketed burst -> wrap like tmux prefix ]
+out = b"\x1b[200~" + data
+self.in_synth_bpaste = True
+return out  # closes with \x1b[201~ after 80ms
+```
+
+The wrapper follows five rules:
+
+1. **Non-TTY passthrough:** When stdin or stdout is not a terminal (headless `-p` runs or subcommands), it calls `os.execv` directly into the real `agy` binary.
+2. **Output tracking:** It watches child output for `ESC[?2004h` and `ESC[?2004l` and stays dormant unless `agy` turned bracketed paste on.
+3. **Never touch real pastes or escape sequences:** Already-bracketed pastes (`tmux` `prefix ]`), arrow keys, control keys, and terminal query replies pass straight through.
+4. **Zero-latency normal typing:** Single ASCII or UTF-8 characters pass straight through. A bare `\r` waits 40ms to catch single-byte split streams; if nothing follows, it flushes as a normal Enter.
+5. **Wrap multi-byte bursts:** Any unbracketed multi-character plain-text chunk opens `ESC[200~`, stays open while more chunks arrive, and closes with `ESC[201~` after 80ms of quiet.
+
+Here is the exact captured trace from a real iPad dictation once the wrapper is in place:
+
+```text
+[ 202854.7ms] IN len=386 bpaste=True real=False synth=False
+[ 202856.0ms] START synth bpaste (multi-char burst)
+[ 202934.9ms] TIMEOUT close synth bpaste
+[ 207106.6ms] IN len=1 bpaste=True real=False synth=False data=b'\r'
+[ 207147.1ms] TIMEOUT flush bare enter b'\r'
+```
+
+The 386-byte bulleted list stayed inside the prompt box in normal non-Vim mode. Four seconds later, tapping Enter by hand flushed as a single byte and submitted.
+
+## Try it yourself
+
+The full zero-dependency script and write-up live in a public gist: [agy-wrap.py on GitHub Gist](https://gist.github.com/imaurer/eda973e94a227e0b76923e3b027f615d).
+
+Drop `agy-wrap.py` on your `PATH` (keep `~/.local/bin/agy` untouched so `agy update` continues to self-update cleanly) and alias `agy` to it:
+
+```bash
+chmod +x ~/.local/bin/agy-wrap.py
+alias agy='~/.local/bin/agy-wrap.py'
+```
+
+It does not require `tmux`. Because it creates its own PTY and speaks standard bracketed-paste sequences, it works over plain SSH, inside `tmux`, or in any local terminal emulator.
+
+One bonus fix if you do run inside `tmux`: `tmux` defaults `escape-time` to 500ms, which makes double-tapping `Esc` to clear an `agy` prompt feel sluggish. Adding `set -sg escape-time 10` to `~/.tmux.conf` makes `Esc` crisp across `agy`, `claude`, and `nvim`.
+
+---
+
 # Why I Built ThinkThen
 
 2026-10-07 · https://www.imaurer.com/writing/why-i-built-thinkthen/
+
+> Jev gave code a cheap, fast way to ask a question about text and get a probability back. ThinkThen wraps its three classifiers in ten plain functions, a command-line tool and 24 bindings. This post covers why I built it, what it gets wrong, and where it fits in cancer care.
+
+- Tags: ThinkThen, Jev, decision models, Rust, DuckDB
 
 ![The ThinkThen launch card. The Beatles go in, ten functions come out, and each row shows one recorded answer with its probability.](/images/why-i-built-thinkthen.png)
 
@@ -82,6 +199,10 @@ ThinkThen is open source, from me and my company, GenomOncology. Version 0.1 is 
 
 2026-10-05 · https://www.imaurer.com/writing/coding-agent-proof-spirals/
 
+> Coding agents on long tasks sometimes start writing checks of their checks. This post describes that proof spiral, why workflow rules cause it, and how to stop it. The full skill is a gist you can drop into your own agent setup.
+
+- Tags: coding agents, agent design, skills
+
 ![A proof spiral: Build sits at the center, and each loop outward adds a larger step: check, record the check, review the record, check the checker. The spiral never reaches Ship.](/images/coding-agent-proof-spirals.png)
 
 I work with coding agents on long tasks where they plan and develop on their own. Most of the time it works. Every so often an agent falls into an anti-pattern I call a proof spiral. It starts writing checks of its checks.
@@ -150,6 +271,10 @@ Read the docs at [thinkthen.dev](https://thinkthen.dev). The code lives at [gith
 # Red, Green, Remove: Outside-In Tests for Coding Agents
 
 2026-10-05 · https://www.imaurer.com/writing/red-green-remove-outside-in-tests/
+
+> Coding agents write a small test for every step and never clean up. Cleanup skills help, but the better move is to stop making the pile. This post describes behavior first, grows tests red-green, and removes the scaffolding before landing.
+
+- Tags: coding agents, testing, skills
 
 ![Two panels. While building, many small scaffolding tests sit inside nested rings. Once landed, the inside is nearly empty, a bold ring of behavior tests wraps the outside, and a few edge-case tests remain.](/images/red-green-remove-outside-in-tests.png)
 
@@ -227,6 +352,10 @@ Read the docs at [thinkthen.dev](https://thinkthen.dev). The code lives at [gith
 
 2024-01-08 · https://www.imaurer.com/writing/what-is-a-custom-gpt/
 
+> Custom GPTs wrap ChatGPT with a name, instructions, knowledge files, and API actions. This post explains each configurable part and traces the product announcements that led to them. It also weighs the benefits and risks of building one.
+
+- Tags: ChatGPT, Custom GPTs, OpenAI, AI tools
+
 Custom GPTS are a configurable, shareable chat experience available to ChatGPT plus subscribers. Custom GPTs were [announced on November 6th, 2023](https://openai.com/blog/introducing-gpts) at their inaugural [Dev Day event](https://devday.openai.com/) and the [GPT Store was announced on January 10th, 2024.](https://openai.com/blog/introducing-the-gpt-store)
 
 ![Diagram of the parts of a Custom GPT](/images/what-is-a-custom-gpt.png)
@@ -240,7 +369,7 @@ In this article:
 *   [Why create a GPT?](#why-create-a-custom-gpt)
 *   [Further Reading](#further-reading)
 
-### What makes up a Custom GPT?
+## What makes up a Custom GPT?
 
 Custom GPTs have the following properties configurable by its creator directly in the [GPT Editor](https://chat.openai.com/gpts/editor):
 
@@ -264,7 +393,7 @@ Custom GPTs have the following properties configurable by its creator directly i
     *   Publish: Only you, Anyone with Link, Everyone
     *   Public, Shareable URL for non-private GPTs
 
-### Product Announcements Leading up to Custom GPTS
+## Product Announcements Leading up to Custom GPTS
 
 **ChatGPT Plugins** ([March 23, 2023](https://openai.com/blog/chatgpt-plugins)): Plugins allowed ChatGPT to call REST API endpoints which demonstrated a very powerful paradigm of language model "tool usage". Unfortunately, the discoverability and usability of plugins for both developers and users of plugins was subpar, leading to a [lack of product-market fit](https://matt-rickard.com/chatgpt-plugins-dont-have-pmf). Plugins have been refashioned as [Actions in GPTs](https://platform.openai.com/docs/actions).
 
@@ -278,7 +407,7 @@ Custom GPTs have the following properties configurable by its creator directly i
 
 **Browse with Bing** ([September 27, 2023](https://openai.com/blog/chatgpt-can-now-see-hear-and-speak)): While the ChatGPT Web Browser plugin was available since March 2023, it was generally unreliable and had been disabled for users who were not browsing. As of September 27, 2023, all ChatGPT Plus and Enterprise users now have web browsing capabilities in default conversations.
 
-### Key Benefits of Custom GPTS
+## Key Benefits of Custom GPTS
 
 **Improved Discoverability**: The GPT Store provides a searchable directory of existing GPTs by category. Something that plugins lacked. You can find GPTs even if you don't know which company created them. For example, you might be searching the Travel category for inspiration without a specific company in mind.
 
@@ -288,7 +417,7 @@ Custom GPTs have the following properties configurable by its creator directly i
 
 **Revenue sharing**: GPT creators will eventually be paid based on user engagement.
 
-### Key Risks of Custom GPTS
+## Key Risks of Custom GPTS
 
 **Prompt leaking / Injection**: Since the custom instructions are simply prepended to the system prompt, it is generally possible for a user to retrieve the custom instructions by asking the GPT to reveal them via some clever prompting. For commercial or competitive use cases, this may be problematic. [More information on prompt leaking](https://www.robustintelligence.com/blog-posts/prompt-injection-attack-on-gpt-4).
 
@@ -298,7 +427,7 @@ Custom GPTs have the following properties configurable by its creator directly i
 
 **No revenue sharing at launch**: Although OpenAI has said they will have revenue sharing for GPT creators, this isn't available at launch time.
 
-### Why create a Custom GPT?
+## Why create a Custom GPT?
 
 **New tool usage paradigm**: From a developer's perspective, tool usage via custom GPTs is by far the easiest way to enable LLM function calling. Instead of needing to write Python or JavaScript code to call APIs, all you need is an OpenAPI schema. This removes a lot of the friction for API providers.
 
@@ -310,7 +439,7 @@ Custom GPTs have the following properties configurable by its creator directly i
 
 **Access to 100 million users**: By uploading to the GPT Store, you can immediately reach all ChatGPT Plus users who use the GPT Store.
 
-### Further Reading
+## Further Reading
 
 - [OpenAI's Blog Post announcing GPTs](https://openai.com/blog/introducing-gpts)
 - [How to Create Custom ChatGPT Actions with FastAPI](https://talkpython.fm/episodes/show/456/building-gpt-actions-with-fastapi-and-pydantic)
@@ -321,6 +450,10 @@ Custom GPTs have the following properties configurable by its creator directly i
 # Using grammars to constrain llama.cpp output
 
 2023-09-06 · https://www.imaurer.com/writing/llama-cpp-grammars/
+
+> Grammars constrain llama.cpp output token by token. My biomedical extraction pipeline went from 15 to 20 percent malformed JSON to none. Extraction accuracy improved by about 25 percent.
+
+- Tags: llama.cpp, grammars, GBNF, data extraction, biomedical
 
 Context-free grammars have increased the accuracy of my large language model-based biomedical data extraction pipeline.
 
@@ -413,13 +546,57 @@ If you're working with LLMs for structured data extraction, I highly recommend e
 
 2026-10-02 · GenomOncology · https://www.imaurer.com/talks/introducing-thinkthen/
 
+> Ian introduces ThinkThen, an open-source library that turns System One decision models like TypeSafe's Jev into ten plain functions. The talk walks through each function on Beatles questions, shows ThinkThen in Bash, 24 languages and three databases, and covers blind spots, retrieval-augmented decisions and use cases.
+
+- Video: https://www.youtube.com/watch?v=YbzrlpAyCV4
+- Tags: ThinkThen, Jev, decision models, Rust, DuckDB, Postgres
+
+## Key takeaways
+
+- Code sees characters. Decision models like Jev let a program ask what text means and get a probability back in about 60 milliseconds.
+- Jev is hosted and zero-shot, so there is no labeling, training or inference hosting to set up first.
+- ThinkThen wraps Jev's three classifiers in ten functions: decide, choose, tag, score, filter, rank, find, recognize, relate and annotate.
+- Thresholds and bands turn a probability into yes, no or not sure, and exit codes let a Bash script act on the answer.
+- The same functions run from 24 languages and inside Postgres, SQLite, DuckDB, Polars, pandas and R.
+- Jev has blind spots. Adding the relevant facts to the context, which Ian calls retrieval-augmented decisions, improves accuracy.
+- ThinkThen 0.1 is alpha. Test it, keep it out of production, and open issues.
+
+## Summary
+
+Ian Maurer introduces ThinkThen, his open-source library for System One decision models. TypeSafe released Jev on September 15. Jev is three classifiers served as a hosted, zero-shot API. A choose call takes about 60 milliseconds and costs a fraction of a cent. Ian compares it to the four-minute mile. Liquid AI, Ollama and OpenAI followed within two weeks.
+
+The middle of the talk walks through the ten functions on Beatles questions. decide returns yes, no or not sure, and thresholds and bands set where each answer starts. choose picks one option. tag applies labels. score places text on named levels. filter, rank and find work over many records. recognize finds names in text, and relate connects them through rules. Stored question files, annotate and exit codes let a Bash script act on the answers. The Rust core runs in 24 languages and inside Postgres, SQLite, DuckDB, Polars, pandas and R.
+
+The last third covers limits and uses. Jev misses obscure facts, falls for tricky wording and cannot connect two facts on its own. Putting the relevant facts in the context fixes much of that, and Ian calls this retrieval-augmented decisions. audit and diff grade runs and show what changed. Use cases include agent harness guardrails, ops and security triage, data science inside databases, and retrieval. Ian built Beatles Bench because healthcare data cannot go to a new service without paperwork. Jev leads the decision models on it, and a chat model still wins at trivia. GenomOncology will fine-tune decision models for precision oncology. ThinkThen 0.1 is alpha.
+
+## Chapters
+
+- 00:00 Code sees characters, not meaning
+- 00:34 Jev and System One models
+- 02:59 Why I built ThinkThen
+- 04:22 decide, choose, tag and score
+- 07:44 filter, rank and find
+- 08:56 recognize and relate
+- 10:41 Stored questions, exit codes and annotate
+- 12:06 ThinkThen in Bash
+- 12:40 Rust, 24 languages, databases and data frames
+- 13:54 Blind spots and retrieval-augmented decisions
+- 15:00 audit and diff
+- 15:49 Use cases: agent harnesses, ops, data science and retrieval
+- 20:02 The field: Liquid d1, Ollama and OpenAI
+- 20:50 Beatles Bench results and bring your own backend
+- 22:14 GenomOncology, BioMCP and BotAssembly
+- 24:03 Try it and open issues
+
+## Transcript
+
 > Timestamps come from YouTube's caption track. Only proper nouns were corrected, such as ThinkThen, System One, GLM-5.3 Flash and BotAssembly. Two phrases stay as the captions heard them: "GPT uh 6 L" near the start and "I ThinkThen it'll be a way of hosting" in the field chapter.
 
-## Code sees characters, not meaning
+### Code sees characters, not meaning
 
 [00:00:00] Hello, my name is Ian Maurer. I'm the CTO of GenomOncology and I'm here to introduce ThinkThen, my new library for interacting with System One models like Jev. Uh when dealing with strings, programs or code sees just characters, right? They don't actually have the understanding of the underlying meaning of those characters. For instance, they might see the word Abbey Road, but they don't know that Abbey Road is an album or the song Octopus's Garden appeared on that album or Ringo Starr was the singer of it. Um, and models like Jev, so Jev
 
-## Jev and System One models
+### Jev and System One models
 
 [00:00:34] from TypeSafe was just announced two weeks ago on September 15th or so. And what that what Jev is is a collection of three classifiers, a single classifier, a multiclassifier, and a multilabler. And that uh API that they provided is extremely low cost, extremely fast, and really unlocks a variety of of use cases. Now, while it's very similar to machine learning algorithms and and models that we've had for a long time, uh they've done a couple things uh really interesting. One, they've told a good story. Like they've actually explained to people what the value of it is, how it contrasts with with LLMs uh and they've made it clear that, you know, these types of predictive decision
 
@@ -429,7 +606,7 @@ If you're working with LLMs for structured data extraction, I highly recommend e
 
 [00:02:37] interesting. Uh people have rallied behind it and competitors honestly have just kind of come pouring out of out of the woodwork already to compete with Jev. Uh including, you know, OpenAI who just announced their decisions API two days ago. So you know I'm was very interested in Jev and wanted to incorporate it into our software and I saw a need. The need is you know
 
-## Why I built ThinkThen
+### Why I built ThinkThen
 
 [00:02:59] basically how do we operationalize this stuff around something more than just these three primitives. Uh I started with a data set to start playing with uh because we we deal with a lot of healthcare information. I can't start sending that to a a new service like Jev uh without a bunch of paperwork being signed. And so I created a data set called the Beatles Bench which basically has strings in it right for songs and albums and and singers and and and times and that's up on a public website if anyone wants to leverage it for their testing. And so I used it to test uh this new this new functionality that I've created 10 functions. Uh the idea is that it's called ThinkThen
 
@@ -437,7 +614,7 @@ If you're working with LLMs for structured data extraction, I highly recommend e
 
 [00:04:19] tools that data scientists use.
 
-## decide, choose, tag and score
+### decide, choose, tag and score
 
 [00:04:22] So you know what are these functions right? So you know as I said Jev really has three underlying functions uh that are called classifiers. My functions are kind of like 10 plain English uh functions that are just a little bit easier to understand. So in this case we've got the first function is called decide which gives you an answer of either yes no or or not sure and it's all based on your threshold. So if you call is this a love song with these four songs you know Taxman comes out with a clear no She Loves You comes out with a clear yes and Yesterday and Michelle are kind of in the middle th those scores 0.56 and 73 are the actual probabilities coming out of the Jev classifier. You
 
@@ -449,13 +626,13 @@ If you're working with LLMs for structured data extraction, I highly recommend e
 
 [00:07:05] and you can use those levels to be linear, right? In this case, it's it's how you describe the the levels is what matters. In this case, I'm just doing a linear scale of minutes. So, hey, given this song, how long do you think it is? And it does a pretty decent job of guessing the length of the song um in minutes. You can also give it a nonlinear scale where you say, "Oh, yeah. What I want you to do is to kind of bucket or bin uh the time of the songs into into five categories from zero to four." Um, and you know, the agent does a you know, once again, pretty decent job at this. And there's and and there's more tricks you can do to to get higher results rather than just trying to ask it trivia questions
 
-## filter, rank and find
+### filter, rank and find
 
 [00:07:44] about Beatles songs. And then filter is a function that lets you, you know, basically given a list of of of data elements, keep the ones that are above a a certain threshold or bar. And so here you can ask it what songs are on Abbey Road and it will, you know, give you those songs back to you. And then rank is uh sort order. So you're ask given that same list of songs, you can say, you know, which which one's the big biggest hit? And it would then it would then sort them based on on that uh and comparing that information. what's you know what Wikipedia says about these songs. Uh it it does pretty good at you know at least by eyeballing it. Hey Jude and Help! uh seem to be some of their
 
 [00:08:25] biggest hits. Um you know find is you know finding one of of out of many. So you know which song did they release first? In this case the the highest probability song or highest probability score is is the one that's the you know quote unquote the best choice. And you can see once again the the uh the probability kind of ties to the the answer. Love Me Do and Please Please Me I believe are the two first songs that they did did release at least in the UK.
 
-## recognize and relate
+### recognize and relate
 
 [00:08:56] Uh recognize is a the ability to actually find named entities within text. So an entity is a person, place, a thing. There's you know lots of types of entities that you might want to find in text. And this is really useful when you're trying to do, you know, knowledge extraction or data extraction from unstructured text. And this this process this this function really does three steps kind of behind the scenes. Uh the first is to actually find the individual uh you know nouns or or things in the in the in the actual underlying text. And it does that using a framework, a classification framework for finding the beginning and the middle and the end of words. And each word gets
 
@@ -463,7 +640,7 @@ If you're working with LLMs for structured data extraction, I highly recommend e
 
 [00:10:16] through their predicate. And you can see on the right the the accuracy that that it does on on some of these songs. So, but once again, it's not perfect, right? It's not getting these answers perfectly. Uh that wasn't that's not the point. The point is, you know, the the functions are there, the model's as good as it is kind of out of the box, and then you're it's up to you to try to figure out how you want to actually use it and apply it to your business rules. Uh the some nicities for ThinkThen,
 
-## Stored questions, exit codes and annotate
+### Stored questions, exit codes and annotate
 
 [00:10:41] right, there's the ability to store questions. So the qu this case, you can store a decide question and you know, put descriptions to the true and false. You know, the actual description here uh influences the answer, right? it influences the score that the model gives back to you. And in this case, I'm asking it for a threshold and I'm telling you telling it which fields from the input document to include and and so when you pass in, you know, one or more titles and albums, uh, it'll then give you a an answer and an exit code. And that exit code is really important for people that are doing, you know, uh, programming, right? So if you're building out DevOps scripts or or some other you know other programs where
 
@@ -471,29 +648,29 @@ If you're working with LLMs for structured data extraction, I highly recommend e
 
 [00:12:02] additional fields attached to it and so you can then use this for Bash
 
-## ThinkThen in Bash
+### ThinkThen in Bash
 
 [00:12:06] right so you can write a Bash script like this where you have a function saying did is this an original song. It returns true if it was it returns false if it was a cover and then you can then react to it and then you pipe in information and then the the script can can basically generate the answers. You can use that to uh to basically do a switch statement or a case statement to take some action and then the exit code is also useful. Right? some some Bash scripts you want to actually just use the exit code as part of your you know your logic as you're as you're doing
 
-## Rust, 24 languages, databases and data frames
+### Rust, 24 languages, databases and data frames
 
 [00:12:40] uh you know ThinkThen was written in Rust so it's high performance and you know fast and you know memory safe and easy to port to other languages right it's a really great systems language uh and has lots of great paths for porting it to Python and TypeScript and Ruby and you know a variety of other uh scripting languages and then and then if you can get it and then wrapping it with C headers allows it to then just be sent out to a v another variety of systems programming languages like Zig and C++ and etc etc even got it working with COBOL and uh some other programming languages so um you know once again it's a it's there in scripting it's there in
 
 [00:13:20] systems form and it's also in databases right so this is really helpful if you're you know dealing with large amounts of data and you want to you know classify classify data or extract uh um score things, apply labels. Once again, all available through uh you know, a namespace of functions that go along with those 10 function names that I that I've been talking about this whole time. And and it works with Polars and pandas and R data frames as well as you know these the databases SQLite, DuckDB, and Postgres.
 
-## Blind spots and retrieval-augmented decisions
+### Blind spots and retrieval-augmented decisions
 
 [00:13:54] Jev does have some blind spots when it comes to working with this information as you'll see, right? Like, you know, it doesn't doesn't do as well with some of the obscure songs or the tricky wording, right? It doesn't know, it gets confused when you say, "What's the first song on Yellow Submarine?" It thinks it's Yellow Submarine. And it doesn't do multihop, right? It basically is a oneshot thing. It's it doesn't try to tie two concepts together. In this case, like, you know, did the song Can't Buy Me Love come out in the same month as an Alaska earthquake, right? like it doesn't have that ability to to do that connection out of the box where a large language model would be able to you know make that make that query and and find that but you know one of the things you can
 
 [00:14:34] do and I don't know if this is a term or not but retrieval augmented decisions right so we've had retrieval augmented generation before uh the concept is you go to a database you bring in the relevant content and you stick it in your context and then you can ask questions to it well we can do the same with with decisions out of System One models like Jev to give it more context and it just greatly improves its its accuracy on that information. Uh and then there's some additional
 
-## audit and diff
+### audit and diff
 
 [00:15:00] tools available. So there's an audit tool uh and it'll it understands if you give it benchmark information you can run your outputs against that and it'll give you you know your true positives, false positives, false negatives, your F1 score, precision, accuracy, recall that type of stuff. Like all that's available through audit and then diff uh lets you do you know before and after type grading right so you so you run you run your script once maybe add context later and now we can just show the the lines that only change right that go from you know a bad result or a no to a or an unknown to a different answer.
 
 [00:15:38] It'll show you what what answers actually change whether those changes are good or bad they'll show up in the And so then taking these functions how do you apply them right what are the use
 
-## Use cases: agent harnesses, ops, data science and retrieval
+### Use cases: agent harnesses, ops, data science and retrieval
 
 [00:15:49] cases so the first set of use cases and this is actually some of it was informed by a blog post from the CEO of of Jev's company TypeSafe, Diogo, uh and he put out a document and so some of these are actually harvested from that uh but you people are excited about agent harnesses and how prediction models or decision models like like Jev could be used uh to to to make make them more efficient, right? or make them more effective or have guardrails like permissions or tool choice or context like what should we how do we summarize things or hide things uh which model to use people are very excited about the idea of like doing model selection should I use a
 
@@ -509,13 +686,13 @@ If you're working with LLMs for structured data extraction, I highly recommend e
 
 [00:19:54] you know, really, you know, look to use all three or four of these these concepts together. And then, as I said, you know, Jev was out two weeks ago.
 
-## The field: Liquid d1, Ollama and OpenAI
+### The field: Liquid d1, Ollama and OpenAI
 
 [00:20:02] There's already competitors. Uh there's a lab called Liquid AI. They have a competitor called d1 that just came out a couple days ago. I already tried it. Works pretty works pretty great actually. Uh fairly competitive. And then Ollama has their first model called Nimble and tev1 as well. Uh so you can actually host this locally. There's going to be lots of ways of hosting this stuff locally. I ThinkThen it'll be a way of hosting models as well in in the next version of it. And there's open models up on JevBench. and then OpenAI just released their decisions API. Uh I'm pretty sure no matter what that API format is, I I'll make sure that ThinkThen uh will
 
 [00:20:42] support it if it's at all possible. So once we get that API actually available to folks, I'll be adding that to the next version of ThinkThen. And so for
 
-## Beatles Bench results and bring your own backend
+### Beatles Bench results and bring your own backend
 
 [00:20:50] Beatles Bench, you know, you know, right now Jev is doing the best at like the answering of hard questions and even in the easy questions as well. Uh d1 was fairly competitive. Uh you know, Nimbles a little bit lower on the on the ranking and and there's other models as well up on on JevBench. And just for comparison purposes, you can see here GLM-5.3 Flash, even without the reasoning turned on, uh you know, just does way better at these this type of of trivia. Right? Once again, these are trivia questions.
 
@@ -523,7 +700,7 @@ If you're working with LLMs for structured data extraction, I highly recommend e
 
 [00:22:03] API is looking for uh or you know once the decisions API comes out from OpenAI will support that that uh that specification or schema as well. And so
 
-## GenomOncology, BioMCP and BotAssembly
+### GenomOncology, BioMCP and BotAssembly
 
 [00:22:14] ThinkThen is you know a new open source project from my myself and my company If you're interested, we also have a a project called BioMCP, which is basically a proxy server for over 70 different sources and allows you to search and get entities, genes and variants and articles uh for doing biomedical agents. And so building verifiable medical biomedical agents with BioMCP is, you know, you can reach out to me if you're if you're working on those types of problems. I also have a a new framework, I guess, for lack of a better term, for building agents. Uh I pause releasing the fir very first version of that for Jev and we'll be
 
@@ -531,7 +708,7 @@ If you're working with LLMs for structured data extraction, I highly recommend e
 
 [00:23:35] agents, that's kind of where I spend most of my time these days, which is how do we take tools like ThinkThen and BotAssembly and BioMCP and help people bring this stuff all inhouse into agents that they can control that are HIPAA compliant that respect patient privacy and can scale to whole genome and and and handle all the all the great information that we have now available to help patients uh with cancer and rare diseases and you know other afflictions.
 
-## Try it and open issues
+### Try it and open issues
 
 [00:24:03] So, please reach out if you have any questions about ThinkThen or any of or my company or any of my other projects. Uh, thinkthen.dev is live and the the very first version of the the project. It's alpha quality at this point, right? It's 0.1 release. Um, so, you know, don't use it in production yet. Fully test it. You know, you know, if you're testing one of the surfaces, one of the the language bindings I'm using, uh, be sure to open up issues if you run into any challenges with uh using ThinkThen uh in your test cases.
 
@@ -541,16 +718,59 @@ If you're working with LLMs for structured data extraction, I highly recommend e
 
 2026-09-10 · GenomOncology engineering talk · https://www.imaurer.com/talks/pangopup-splice-prediction/
 
+> A splice prediction model takes about four seconds per variant on a CPU, which does not work when every patient's variants need scoring. PangoPup compiles four billion already-published scores into a memory-mapped index that answers in 0.441 microseconds. This talk covers the index, the model fallback behind it, and the process boundary that keeps a GPL model out of a commercial product.
+
+- Video: https://www.youtube.com/watch?v=1rf-sMUZiP8
+- Tags: PangoPup, splicing, rust, genomics, open-source
+
+## Key takeaways
+
+- Splice prediction is a real input to variant classification. A mutation near an exon boundary can change the protein, and ACMG evidence codes depend on knowing that.
+- The model is the easy part. Pangolin takes about four seconds per variant on a CPU, and GPU capacity is expensive, so running it per patient at scale does not work.
+- Reuse beat recompute. Someone had already scored roughly 19,000 genes and published about four billion rows to Zenodo, which removed the need to rent GPUs at all.
+- A purpose-built index beats a general one. Rather than SQLite or a generic key-value store, PangoPup compiles the dump into the smallest record that answers exactly one query shape: median 0.441 microseconds, about 12 MiB for a single-variant call.
+- The fallback still has to be correct. Insertions, deletions, and lookup misses run the real model on the CPU, and SQLite stores the result so the same variant never costs a second inference.
+- Licensing is an architecture problem. Pangolin is GPL, so PangoPup isolates it behind one process boundary reached as a CLI or an HTTP service. Nothing links across that line.
+- Measurements come with their conditions. The numbers are warm-page-cache observations on one Linux laptop, not cross-host guarantees.
+
+## Summary
+
+Classifying a variant for a cancer or rare disease patient means working out what that variant does to the protein. Sometimes the answer is splicing: a mutation near the edge of an exon changes how the RNA gets cut and pasted, and a different protein comes out. Machine learning models predict this well. Running one on every variant, for every patient, is where it falls apart.
+
+This talk walks through PangoPup, an open-source Rust service built on the Pangolin splice model. Pangolin takes about four seconds per variant on a CPU, and GPUs are expensive. Someone had already run the model across roughly 19,000 genes and published about four billion scores to Zenodo, so PangoPup compiles that dump into a purpose-built, memory-mapped index. A covered single-base change answers with a median of 0.441 microseconds in about 12 MiB of memory. Anything the index cannot hold runs the real model on the CPU, and SQLite keeps that answer so it never runs twice.
+
+The second half covers licensing as an engineering problem. Pangolin is GPL, and a commercial product cannot absorb that. PangoPup puts the model behind one process boundary, reached as a CLI or an HTTP service, so nothing links across it. The talk ends on where a splice score actually goes: ACMG evidence codes, and the calibration work that stands between a raw score and a defensible classification.
+
+## Chapters
+
+- 00:00:00 What PangoPup is
+- 00:00:24 What splice prediction actually is
+- 00:02:40 SpliceAI, and why we cannot ship it
+- 00:03:21 The Broad's lookup site does not scale
+- 00:04:02 Pangolin is open, and it is GPL
+- 00:06:11 Without a GPU, the model is slow
+- 00:06:41 One process boundary contains the GPL
+- 00:08:01 The architecture
+- 00:08:36 Someone already computed the scores
+- 00:09:26 Inside the 15 GB index
+- 00:10:06 Non-SNVs run the model once
+- 00:10:31 Why a purpose-built index beats a general one
+- 00:12:22 Four seconds to 0.441 microseconds
+- 00:13:27 The CLI and the service
+- 00:14:15 Turning a splice score into ACMG evidence
+
+## Transcript
+
 > An internal engineering talk, recorded and cut to Ian's section. Timestamps match the published video. Transcript from local Whisper; proper nouns corrected, otherwise verbatim.
 
-## What PangoPup is
+### What PangoPup is
 
 [00:00:00] Okay, so PangoPup is a new open source project from GenomOncology.
 [00:00:05] And the problem is we need splice predictions for ACMG guideline, sorry, ACMG variant prediction.
 [00:00:13] And the core challenge is how do we do that in a way that is viable from a commercial
 [00:00:21] entity perspective.
 
-## What splice prediction actually is
+### What splice prediction actually is
 
 [00:00:24] So first, what is splice prediction?
 [00:00:27] So it's the idea that there's obviously there's exons, right?
@@ -574,7 +794,7 @@ If you're working with LLMs for structured data extraction, I highly recommend e
 [00:02:34] So that's high level how I understand splice prediction, which once again, good enough for software development work.
 [00:02:39] There are other models and libraries out there.
 
-## SpliceAI, and why we cannot ship it
+### SpliceAI, and why we cannot ship it
 
 [00:02:45] SpliceAI seems to be the one that was most cited by papers where people are actually
 [00:02:51] validating these models and trying to use them in their pipelines or what have you.
@@ -585,7 +805,7 @@ If you're working with LLMs for structured data extraction, I highly recommend e
 [00:03:16] I didn't look into that.
 [00:03:17] But those are two kind of strikes against it.
 
-## The Broad's lookup site does not scale
+### The Broad's lookup site does not scale
 
 [00:03:21] There's a website called The Broad, or there's an institution called The Broad.
 [00:03:26] They have a website.
@@ -599,7 +819,7 @@ If you're working with LLMs for structured data extraction, I highly recommend e
 [00:03:54] And if you start banging on it with your agents or your API calls, they're not going to be very happy with you.
 [00:04:00] They'll block you pretty fast.
 
-## Pangolin is open, and it is GPL
+### Pangolin is open, and it is GPL
 
 [00:04:02] And then there's Pangolin. So Pangolin is a model someone else trained, open sourced, great.
 [00:04:09] You know, written in Python and PyTorch, fine. But it's GPL license. So GPL, for those that don't
@@ -632,7 +852,7 @@ If you're working with LLMs for structured data extraction, I highly recommend e
 [00:06:06] So we'll talk more about that in a moment.
 [00:06:08] So we built, so we got Pangolin.
 
-## Without a GPU, the model is slow
+### Without a GPU, the model is slow
 
 [00:06:11] The other major problem with Pangolin is that it's slow because it is a GPL, it is a model,
 [00:06:16] it's a machine learning model.
@@ -645,7 +865,7 @@ If you're working with LLMs for structured data extraction, I highly recommend e
 [00:06:34] So that was the major concern we had with Pangolin in the first place.
 [00:06:39] So let's get into it.
 
-## One process boundary contains the GPL
+### One process boundary contains the GPL
 
 [00:06:41] So the first solution is the GPL problem.
 [00:06:44] So what we need to do is separate ourselves from the Pangolin model and the Pangolin code.
@@ -672,7 +892,7 @@ If you're working with LLMs for structured data extraction, I highly recommend e
 [00:07:51] And hopefully now the code is a little bit easier and he can talk you through how that works.
 [00:07:56] But basically, we're deploying PangoPup as either a service or a CLI.
 
-## The architecture
+### The architecture
 
 [00:08:01] And then the architecture is like this so that we can actually get the performance things that we need.
 [00:08:07] Right. So roughly PangoPup takes, you know, Pangolin the model takes about four seconds or eight seconds, depending on, you know, what your machine is and what the speed of your CPU is.
@@ -680,7 +900,7 @@ If you're working with LLMs for structured data extraction, I highly recommend e
 [00:08:23] But the basic gist is given a chromosome start ref alt, GRCh38, you send that in and we can actually use this pre-computed SNV index.
 [00:08:34] so you know me and matt were talking on slack and be like oh what we should do is
 
-## Someone already computed the scores
+### Someone already computed the scores
 
 [00:08:40] look at pre-calculating everything and matt was smart and he googled it and someone did it
 [00:08:46] so um so we already have that that data set uh it's up on a website called Zenodo which has a
@@ -689,7 +909,7 @@ If you're working with LLMs for structured data extraction, I highly recommend e
 [00:09:07] into this TSV file. And the TSV file was big, giant, a big, giant thing. Um, so I download and
 [00:09:16] basically turn this 13 gigabyte zip file, uh, into an index file. And so, um, and so that,
 
-## Inside the 15 GB index
+### Inside the 15 GB index
 
 [00:09:26] That index file is, I think it's about 15 gigs maybe.
 [00:09:30] Maybe I have that on another slide.
@@ -703,14 +923,14 @@ If you're working with LLMs for structured data extraction, I highly recommend e
 [00:09:51] You get a chromosome start ref alt in.
 [00:09:53] And if it's an S and V and it's in the region, right, it's in one of those genes in the region that could be a splice window, it hits that pre-computed index and gives you a value.
 
-## Non-SNVs run the model once
+### Non-SNVs run the model once
 
 [00:10:06] If it's not, if it's an indel or it's a miss because it's not within one of those ranges, it'll do a call and return back the value.
 [00:10:14] But it also has a little SQLite cache as well, just to make things faster if you happen to be hitting the same variant over and over again for some reason by accident.
 [00:10:23] And so then it returns the values back, hopefully as fast as possible.
 [00:10:30] And then, yeah.
 
-## Why a purpose-built index beats a general one
+### Why a purpose-built index beats a general one
 
 [00:10:31] And so what's the index?
 [00:10:33] Well, this index is actually kind of like this secret thing I've been doing recently for a bunch of stuff to make things faster for some prototypes that I'm working on that I hopefully can get pushed into the knowledge project in the future.
@@ -734,7 +954,7 @@ If you're working with LLMs for structured data extraction, I highly recommend e
 [00:12:13] searching. This is not optimized for searching. This is, I know what I have. I got this chromosome
 [00:12:18] start ref all, and I want you to give it to me in the fastest possible way. And what I'm getting is
 
-## Four seconds to 0.441 microseconds
+### Four seconds to 0.441 microseconds
 
 [00:12:24] 0.441 microseconds for P50, which means my median, right? So my median time is 0.44
 [00:12:32] for microseconds instead of four seconds.
@@ -756,7 +976,7 @@ If you're working with LLMs for structured data extraction, I highly recommend e
 [00:13:16] I didn't try to be fancy there because my assumption is this cache will have 1,000 things in it or 10,000 things in it,
 [00:13:23] and the performance isn't nearly as critical.
 
-## The CLI and the service
+### The CLI and the service
 
 [00:13:27] And then there's a CLI.
 [00:13:29] So you can call it as a CLI.
@@ -771,7 +991,7 @@ If you're working with LLMs for structured data extraction, I highly recommend e
 [00:14:09] to do.
 [00:14:10] It seemed like good ideas to me, so it talked me into it, and we added those features.
 
-## Turning a splice score into ACMG evidence
+### Turning a splice score into ACMG evidence
 
 [00:14:15] And then the goal is really this ACMG evidence, right?
 [00:14:18] So we're trying to figure out how to classify variants, and if a variant causes a weird
@@ -785,6 +1005,33 @@ If you're working with LLMs for structured data extraction, I highly recommend e
 # Most AI Agents Are Toys. These Ones Treat Cancer
 
 2026-05-06 · Dev in the Details #11 · https://www.imaurer.com/talks/dev-in-the-details-11/
+
+> Ian talks with Dev about building trustworthy AI agents for cancer care. They cover the pre-LLM clinical NLP era, the open-source BioMCP project, and what separates an agent from a workflow. They close on AI and labor displacement.
+
+- Video: https://www.youtube.com/watch?v=KwvmrmsQFDg
+- Tags: agents, precision-oncology, BioMCP, llm, healthcare, mcp
+
+## Key takeaways
+
+- GenomOncology deploys on-prem and integrates with hospital back-end systems such as the EHR, LIMS, and CTMS.
+- Pre-LLM clinical NLP required an ensemble of OCR, regexes, BERT-based models, and UMLS dictionary matching, plus human-in-the-loop review.
+- Vision-capable LLMs turn barely legible scanned pathology reports into clean markdown for a fraction of a cent.
+- An agent gets a goal, a focused set of tools, and skills for a task whose steps are not known ahead of time. A known sequence of steps belongs in a workflow.
+- BioMCP uses fewer tokens and returns more consistent results than letting a model write its own API clients on the fly.
+- GenomOncology codifies trials and patients into a knowledge graph and turns trial matching into a sub-millisecond search problem.
+- Automating one narrow radiology task raised demand for radiologists. Ian calls this the Jevons paradox and expects it in medical coding and software engineering too.
+
+## Summary
+
+Ian Maurer is CTO of GenomOncology. The company is 14 years old, based in Cleveland, and builds precision-oncology software. The software helps molecular pathologists turn raw sequencing data into reports and treatment recommendations. It runs on-prem and integrates with hospital systems.
+
+Ian walks through the pre-LLM NLP years. From 2015 to 2020 the team combined OCR, regexes, BERT-based models, and dictionary matching against UMLS, then added human review to catch the mistakes. Vision-capable LLMs now read even a barely legible scanned pathology report and return clean markdown for a tiny cost. Ian calls document understanding a solved problem and says the team can now focus on genomic insights.
+
+Ian explains BioMCP, his open-source connector to public biomedical data sources such as PubMed, ClinicalTrials.gov, and variant databases. He gives it away because code and public information carry no business value on their own. He defines an agent as an LLM in a loop with a goal, a focused set of tools, and skills. A task with known steps belongs in a workflow instead.
+
+Dev and Ian close on labor displacement. Ian points to Geoffrey Hinton's radiology prediction. Automating one narrow task made radiology cheaper, and demand for radiologists went up. Ian expects the same pattern in medical coding and software engineering.
+
+## Transcript
 
 ### Introductions
 
@@ -938,10 +1185,44 @@ Um so those are just two areas. And I guess the last one that that's jumping out
 
 2025-10-24 · St. Jude Children's Research Hospital · https://www.imaurer.com/talks/biomcp-st-jude/
 
+> A language model connected to trusted tools and curated data beats a stand-alone chatbot for biomedical research. This talk introduces BioMCP and demos live trial search, literature review, and variant interpretation. It closes with a look at validated agents running behind hospital firewalls.
+
+- Video: https://www.youtube.com/watch?v=lXoe-4TENDE
+- Tags: BioMCP, mcp, agents, precision-oncology
+
+## Key takeaways
+
+- LLMs are powerful prediction systems, but they need grounding. Models become more useful and reliable when they retrieve relevant information and invoke tools rather than answering from memory alone.
+- Biomedical AI needs both curated knowledge and flexible language models. Curated knowledge graphs are explainable and traceable but expensive to maintain; the practical direction is a hybrid of curated sources, models, and tools.
+- MCP standardizes tool access, and trust matters: an MCP server, its dependencies, and its downstream data sources must all be trusted, because tool output and prompt injection create real risk.
+- BioMCP is a focused biomedical tool layer: a Python library, CLI, and MCP server over ClinicalTrials.gov, PubMed/PubTator, MyVariant.info, cBioPortal, OncoKB, and FDA adverse-event data.
+- Research agents should follow an explicit workflow — decompose the question, plan searches, gather evidence, synthesize a cited brief, and critique the output. The goal is a better starting point for expert work, not an unverified answer.
+- Coding agents point to the next interaction model: bounded tasks, planning, schemas, validation, and context management — techniques that transfer directly to biomedical work.
+- Long-term biomedical use cases require privacy and validation: locally deployable models and tools behind an institution's firewall, with human review for high-stakes clinical use.
+
+## Summary
+
+The most useful path for AI in biomedical research is not a stand-alone chatbot: it is a language model connected to trusted, well-designed tools and curated data. This talk introduces BioMCP, an open-source Model Context Protocol (MCP) server and Python library that gives assistants and agents access to biomedical sources such as ClinicalTrials.gov, PubMed/PubTator, genomic-variant databases, and FDA adverse-event data. Demos show how this approach supports literature review, trial discovery, variant interpretation, and structured research workflows. The talk closes by connecting BioMCP to rapidly improving coding agents and a future of privacy-preserving biomedical agents that run behind an institution's firewall, use validated workflows, and retain appropriate human oversight.
+
+## Chapters
+
+- 00:00:00 Introduction: GenomOncology and precision oncology
+- 00:02:48 The pre-training era
+- 00:07:45 Prompting techniques and RAG
+- 00:13:00 Post-training and reasoning models
+- 00:19:46 Knowledge graphs meet language models
+- 00:26:20 Model Context Protocol
+- 00:31:41 What BioMCP is
+- 00:35:46 Demos: trials, literature, variants
+- 00:48:27 The biomedical research assistant
+- 00:53:07 Coding agents and what comes next
+
+## Transcript
+
 > Timestamps match the published video. The recording was trimmed at the front, so the talk opens on Ian's first line.
 
 
-## Introduction: GenomOncology and precision oncology
+### Introduction: GenomOncology and precision oncology
 
 [00:00:00] but let's get into it. so, i'm ian. uh, i lead a company called GenomOncology. we've been around for about 13 years. uh, my colleague annab
 [00:00:05] is actually on the call, too. she's a senior developer that's actually now working on BioMCP pretty much full-time. so, you'll see her name a lot in the github repo, which is great. um and then you know what we do is really we
@@ -960,7 +1241,7 @@ Um so those are just two areas. And I guess the last one that that's jumping out
 [00:02:27] i'll talk more about my history with like my attempts at this uh over the last three years. and so, i'm going to go over pre-training, then post-training. i'm gonna, you know, do a deep dive on model context protocol,
 [00:02:38] what it is, what BioMCP is. um, and then coding agents and biomedical agents kind of in this kind of this history like my errors tour effectively of of large
 
-## The pre-training era
+### The pre-training era
 
 [00:02:48] language models generative ai. so the pre-training error, right? um, this this happened basically three years ago. why did it happen now, not 10 years ago? it's really because of these four
 [00:02:58] things, right? we have the scaled compute. we got the gpus from nvidia. we've got the data. we've been collecting data on the internet for, you know, a couple decades at this point. the transformer architecture came out in
@@ -990,7 +1271,7 @@ Um so those are just two areas. And I guess the last one that that's jumping out
 [00:07:22] it's chatgpt or claude or whatever one you prefer uh and i highly recommend you you you kind of learn this as a skill. like it's it's definitely a skill for for 2025 that's still relevant. people say that it's prompt engineering's out.
 [00:07:33] no, you still need to know how these large language models quote unquote think. once again, sorry for the anthropomorphizing. you need to learn how they think so that you can use them effectively and get get the results that you're looking for. um, another
 
-## Prompting techniques and RAG
+### Prompting techniques and RAG
 
 [00:07:45] technique that folks talk about is rag. so that stands for retrieval augmented generation. this is a great paper that you know was specific to the the medical domain where they showed uh how you take
 [00:07:55] a question, you take that question, you turn that into either a semantic query or a keyword query or you com combine them a hybrid query and you retrieve the
@@ -1022,7 +1303,7 @@ Um so those are just two areas. And I guess the last one that that's jumping out
 [00:12:39] there's diminishing returns just due to the cost, right? just and because there might be, you know, shortage of data as well. and so pre-training kind of hit a wall. so about a year ago, a little bit
 [00:12:50] over a year ago at this point, i was actually a little bit down. i was like, well, i think this llm thing might have just peaked. and that's okay. like i think i can do a lot of good with what we've got, but doesn't seem to be
 
-## Post-training and reasoning models
+### Post-training and reasoning models
 
 [00:13:00] getting better in 2024 seemed like kind of a down year. and then uh then basically what happened is the post-training era started. and it started with a model called 01 from uh
 [00:13:10] gpt from the um from openai and then deepseek happened in like december or january and everyone kind of freaked out. so what is this thing? what what
@@ -1062,7 +1343,7 @@ Um so those are just two areas. And I guess the last one that that's jumping out
 [00:19:26] high level to understand that there's this thing called reasoning models and the reasoning models are good at what's called tool use and and if you and i know that this is a fact they weren't good at it two or three years ago
 [00:19:36] because i've been i've been trying this stuff myself. um, and i've been excited about the idea of tool use since the beginning when chat gpd came out because this paper was was pretty early in llm
 
-## Knowledge graphs meet language models
+### Knowledge graphs meet language models
 
 [00:19:46] days. and it's basically talking about knowledge graphs, which is what my company has, and large language models and how they complement each other. and you can see it right here in the pros and cons, right? where, you know,
 [00:19:57] knowledge graphs are great. like you, a knowledge graph, if you're not familiar, is the idea that you have these nodes and they're connected to each other through relationships. so in our system we have diseases and drugs and genes and biomarkers and trials and therapies and
@@ -1101,7 +1382,7 @@ Um so those are just two areas. And I guess the last one that that's jumping out
 [00:25:59] you can tie it to what are called actions, which actions are basically, you know, the, you know, model context protocol v0ero effectively. it's a it was a wrapper around the open api spec
 [00:26:09] and you could actually have it call actions and i had it working like i could do a demo where it would call my precision oncology platform and bring bring back trial recommendations. once again it was you had to like coach it
 
-## Model Context Protocol
+### Model Context Protocol
 
 [00:26:20] though through the process and a normal person uh probably just wouldn't have the patience to actually do that. but then model context protocol comes out in november 2024 and i'll be honest i saw
 [00:26:31] it and i was like yeah that's great. it's open. it's an open standard. anthropic is not making it so you have to use anthropic to to use model context protocol. so i was like that's good. that's a big win. but it hadn't really
@@ -1133,7 +1414,7 @@ Um so those are just two areas. And I guess the last one that that's jumping out
 [00:31:19] meaning you give it a goal and it goes off and does the does a thing, right? it might take a minute. it might take 30 minutes. it may take 30 days. it's not not 30 days yet, but i'll talk more about what i mean about that in a in a
 [00:31:31] moment. um, but they manage the context and state over long running tasks and they're using reasoning to kind of to do stuff. so, those are my definitions. so,
 
-## What BioMCP is
+### What BioMCP is
 
 [00:31:41] an assistant and an agent can be given BioMCP. you know, they're basically a set of tools. and what BioMCP is is it's a library, a python library that has a
 [00:31:52] bunch of python functions that have been decorated with a tool decoration is what it's called, but it basically says, hey, this is a BioMCP tool. expose it as a
@@ -1158,7 +1439,7 @@ Um so those are just two areas. And I guess the last one that that's jumping out
 [00:35:23] usage if you have a free free account. if you have the $ 20 a month account, i'm pretty sure you can use claw desktop and you can turn on BioMCP. you can turn it on locally using the BioMCP uh program
 [00:35:35] from github. uh there's steps on how to do that. and then there's our remote server as well. and so let's go through a quick example and what why this is powerful and why this is useful, right?
 
-## Demos: trials, literature, variants
+### Demos: trials, literature, variants
 
 [00:35:46] and the first is clinical trials. gov rest api. so, if you've ever been to clinical trials. gov, i have quite a bit, um, you'll know that they their their website, their search engine, their
 [00:35:57] content is immense, right? and the website's way better than it was 5 years ago. uh, it's it's a really good search engine. uh, as far as search engine goes from a power perspective, right? they
@@ -1229,7 +1510,7 @@ Um so those are just two areas. And I guess the last one that that's jumping out
 [00:48:05] together uh what the issues are. so, so that's kind of like how you use it in in cloud code. um if i had the oh, wait.
 [00:48:16] there's so one of the big things i want to show is this idea of like a deep research thing and so i got a half an hour left and only a few more slides.
 
-## The biomedical research assistant
+### The biomedical research assistant
 
 [00:48:27] um, but there's a there's resources here and one of the resources i've created is a is a research assistant and this is basically a prompt and i'm actually working on a system uh that i'll be open
 [00:48:39] sourcing in a couple weeks that does this more um more deliberately and you'll see what and you'll i'm excited to show it to people and i'll i'll send
@@ -1257,7 +1538,7 @@ Um so those are just two areas. And I guess the last one that that's jumping out
 [00:52:42] of like getting getting some corrections around this stuff. and then once again, that's not this isn't a finished product, right? what you want to do is you use this as a researcher to save you time, right? save you five hours of
 [00:52:53] googling or 10 hours of googling and now it's a a much better launching point for for whatever research question you have. so, okay. so, and then oh lastly, um
 
-## Coding agents and what comes next
+### Coding agents and what comes next
 
 [00:53:07] BioMCP also, so here's my so this is like the predecessor to my whole cloud code thing that i'm going to talk about in a moment. i actually have this is actually codeex which is the opening
 [00:53:18] product on the left and on the right is a demo slide. well, once again, demo, sorry, demo markdown that i asked uh codeex to make for me. i said, " hey, i'm
@@ -1330,6 +1611,51 @@ Um so those are just two areas. And I guess the last one that that's jumping out
 # Precision Oncology, Convergence of Genomics and AI, and Improving Cancer Care
 
 2024-06-27 · Lay of the Land #172 · https://www.imaurer.com/talks/lay-of-the-land-172/
+
+> Ian joins Jeffrey Stern on this Cleveland podcast to tell the GenomOncology story. They cover the falling cost of genome sequencing and the pathology workbench that about fifty labs use. Ian explains why clinical decision support needs curated knowledge behind the language model.
+
+- Video: https://www.youtube.com/watch?v=OBzKK5nDVfI
+- Episode: https://www.layoftheland.fm/172-ian-maurer-genomoncology-precision-oncology-convergence-of-genomics-ai-and-improving-c/
+- Tags: precision-oncology, genomics, ai, cleveland, clinical-trials
+
+## Key takeaways
+
+- Genome sequencing cost fell from three billion dollars to under a thousand over two decades, and analysis became the bottleneck GenomOncology was founded to solve.
+- GenomOncology won its first clients by building a free-data prototype, working behind firewalls at Ohio State, Roswell Park, and Pitt, and asking what those teams struggled with.
+- The pathology workbench cuts a molecular pathology report from about six hours of manual work to about fifteen minutes, and roughly fifty labs use it.
+- Fewer than five percent of cancer patients enroll in clinical trials, and matching software can surface candidates that manual review misses.
+- Ian argues language models cannot replace curated clinical knowledge because they hallucinate, encode bias, go out of date, and lack genomic scale.
+- Large language models predict the next token rather than search, so Ian pairs them with the GenomOncology knowledge base through retrieval and tool use.
+- Ian advises cancer patients to find an expert in their specific disease and to ask for genomic testing, because it is not yet standard of care.
+
+## Summary
+
+Jeffrey Stern hosts Ian Maurer, CTO of GenomOncology, on this Cleveland-focused podcast. They open with the falling cost of genome sequencing. The first human genome cost about three billion dollars and took thirteen years. A genome now costs under a thousand dollars and takes hours. GenomOncology was founded in Cleveland in 2012 to close the gap that remained: sequencing was getting cheap while the analysis still took months.
+
+Ian explains the company's path. The team built a research prototype on public Thousand Genomes data, used it to win engagements at Ohio State, Roswell Park, and Pitt, and asked those early partners what they struggled with. That listening produced the pathology workbench in 2013. About fifty labs now use it to validate sequencer output, classify variants, and report therapies and clinical trials. Later products exposed the curated knowledge base as an API and added tumor board software and clinical trial matching.
+
+The conversation turns to AI. Ian describes testing GPT-3.5 and GPT-4 against his own business and finding that a model which predicts the next token cannot serve as clinical decision support. It hallucinates, carries bias, goes stale, and does not operate at genomic scale. He argues that language models understand intent while curated knowledge bases supply facts, and he is building an oncologist assistant that connects a chatbot to the GenomOncology API through retrieval and tool use.
+
+Ian closes with advice. Cancer patients should find a specialist in their disease and ask for genomic testing. Young people should combine computer science with another field such as bioinformatics. Founders should expect long timelines, because startups fail only when somebody gives up.
+
+## Chapters
+
+- 00:00:00 Cold open and introduction
+- 00:04:14 Exponential cost declines in genomics
+- 00:07:01 Founding of GenomOncology
+- 00:08:28 Chasing the hardest problems
+- 00:14:05 What precision oncology means
+- 00:18:32 Early days and first products
+- 00:25:26 Reducing the burden on doctors
+- 00:32:08 Evolution of the product line
+- 00:37:05 Measuring outcomes and efficacy
+- 00:39:42 Implications of AI
+- 00:44:25 Building an oncologist assistant
+- 00:48:42 Convergence of sequencing and AI
+- 00:52:33 Advice for cancer patients
+- 00:54:55 Lessons from company building and Cleveland
+
+## Transcript
 
 > This transcript is unedited YouTube auto-captions; proper nouns corrected, otherwise expect missing punctuation and mis-heard words.
 
@@ -1700,6 +2026,49 @@ Um so those are just two areas. And I guess the last one that that's jumping out
 # Building GPT Actions with FastAPI and Pydantic
 
 2024-04-16 · Talk Python To Me #456 · https://www.imaurer.com/talks/talk-python-456/
+
+> Ian returns to Talk Python To Me to explain custom GPTs. FastAPI and Pydantic generate the OpenAPI spec that powers a GPT's actions, and most of the work goes into endpoint and field descriptions. The episode also surveys prompt engineering, RAG, and local models as of early 2024.
+
+- Video: https://www.youtube.com/watch?v=FwmbJiKdAG0
+- Episode: https://talkpython.fm/episodes/show/456/building-gpt-actions-with-fastapi-and-pydantic
+- Tags: gpt-actions, fastapi, pydantic, llm, openai
+
+## Key takeaways
+
+- Custom GPTs wrap ChatGPT with a name, custom instructions, uploaded knowledge, and API actions defined by an OpenAPI spec.
+- FastAPI and Pydantic generate that OpenAPI spec, and most of the work goes into endpoint descriptions, field descriptions, and constraints.
+- An abstraction layer over model providers keeps switching cheap when cost or performance changes.
+- Prompt injection has no known solution. Design consequential actions around the worst case.
+- Custom instructions and uploaded knowledge are not protected. Anyone can extract them from a published GPT.
+- Retrieval augmented generation puts retrieved content into the prompt, and chunking and embedding choices decide what comes back.
+- Ian builds for experts in the loop. The model synthesizes information and the human validates the citations.
+
+## Summary
+
+Ian Maurer returns to Talk Python To Me six years after his first appearance. He and Michael Kennedy survey the LLM landscape as of January 2024. Ian explains how he uses ChatGPT 4 for coding: he thinks through edge cases and tests with the chatbot, then shapes the APIs himself. He compares hosted model APIs from OpenAI, Google, and Anthropic, and walks through token pricing with the DocsBot calculator.
+
+The middle of the conversation covers the building blocks. Ian describes client libraries such as LangChain and Simon Willison's LLM project, and argues for an abstraction layer over model providers. He explains prompt engineering, few-shot prompting, prompt injection, retrieval augmented generation, embeddings, chunking strategies, and vector databases. He also tours local model tools: LM Studio, llama.cpp, and quantized models such as Mistral 7B.
+
+The last third covers custom GPTs. A custom GPT wraps ChatGPT with a name, custom instructions, uploaded knowledge, and actions. Actions let the model call your API through an OpenAPI spec. Ian built PyPI GPT as a working example. FastAPI and Pydantic generate the spec, and most of the effort goes into endpoint and field descriptions. At GenomOncology he applies the same pattern to a curated genomics knowledge base. The expert stays in the loop and validates the citations.
+
+## Chapters
+
+- 00:00 Episode Introduction
+- 01:39 Catching Up Since 2018
+- 03:59 How Ian Uses LLMs
+- 09:15 Choosing an LLM API
+- 14:25 Client Libraries and Optionality
+- 17:40 LangChain and Prompt Injection
+- 21:00 Running Models Locally
+- 26:15 Prompt Engineering
+- 31:42 Retrieval Augmented Generation
+- 37:32 Vector Databases
+- 39:51 Custom GPTs and Actions
+- 48:33 The PyPI GPT Project
+- 55:12 GPTs for Precision Oncology
+- 1:01:09 Library Recommendations and Wrap Up
+
+## Transcript
 
 ### Episode Introduction
 
@@ -2163,6 +2532,45 @@ So you wrote a cool blog post called, what is a custom GPT?
 
 2024-03-07 · Bell Falls Search Focus On Talent Podcast · https://www.imaurer.com/talks/focus-on-talent-ai-genomics/
 
+> Ian joins Ron Laneve on the Bell Falls Search podcast to trace a nonlinear career from a Commodore 64 to CTO of GenomOncology. They cover the founding of the company, biomarker-driven trial matching, and career advice for students and experienced engineers. Ian closes with his view of generative AI as a new form of automation.
+
+- Video: https://www.youtube.com/watch?v=48eQ6sYNU8s
+- Tags: career, precision-oncology, ai, cleveland, hard-problems
+
+## Key takeaways
+
+- Ian picked the lower-status department at Lockheed Martin because it held the hardest problems, and hard problems became his career filter.
+- GenomOncology formed after 2011 papers showed genomic analysis could guide cancer treatment but took six months per patient.
+- The knowledge base curates about 13,000 clinical trials at the biomarker level, with rules covering disease type, biomarker combinations, and prior therapies.
+- Community oncologists see every cancer type, so they need decision-support software more than specialists at large cancer centers.
+- Students should take on substantial projects, practice deep work, and combine two or three skills into a rare package.
+- Ian calls generative AI a new form of automation, and he pairs it with symbolic expert systems to build trustworthy AI.
+- Resumes should say what you did and what problems you solved, not list technologies or team memberships.
+
+## Summary
+
+Ron Laneve runs Bell Falls Search and has known Ian since 1999, when Ian became his first executive-search placement. Ian walks through the career: a Commodore 64 with a BASIC interpreter, computer engineering at Syracuse, and a Lockheed Martin internship that paid for his master's degree. Ian chose the web-documentation group over the higher-status sonar department because the web group held the hardest problems. He then moved to Cleveland, spent nine months at a big consulting firm, tried independent consulting, and in April 2004 joined the small firm where he met Brad, his boss ever since. That firm grew through mergers into a thousand-person agency, and Ian shipped e-commerce sites for Sterling Jewelers, Tractor Supply, and HH Gregg before joining GenomOncology.
+
+Ian retells the GenomOncology founding. Papers in 2011 showed genomic analysis could guide cancer treatment, but the analysis took six months while sequencing costs fell faster than Moore's Law. The joke was a thousand-dollar genome and a hundred-thousand-dollar analysis. The company got a molecular pathology report down to fifteen minutes, then kept pulling the next problem off the client's list. The knowledge base now curates about 13,000 clinical trials at the biomarker level, with expert-system rules over disease, biomarkers, and prior therapy, plus a real-world evidence database for comparing treatment outcomes.
+
+Ian gives students the same advice he followed. Take on substantial projects, because nothing meaningful comes out of a twenty-hour effort. Practice deep work, design a maker's schedule, and build a rare combination of skills. For experienced candidates, he names his pet peeve: resumes that list technologies or team memberships without saying what the person actually did.
+
+On AI, Ian argues both camps win. Generative models scale up on GPUs while symbolic expert systems supply codified knowledge, and the two combine like system-one and system-two thinking. He calls generative AI a powerful new form of automation rather than true intelligence, and he describes building the GenomOncology assistant: a chatbot grounded in the curated knowledge base with an accountable human expert in the loop.
+
+## Chapters
+
+- 00:00:04 Introduction
+- 00:02:06 The nonlinear career path
+- 00:06:14 Follow the hard problems
+- 00:07:06 Founding GenomOncology
+- 00:10:05 Biomarkers, drugs, and clinical trials
+- 00:15:58 Advice for students
+- 00:20:25 AI, expert systems, and automation
+- 00:27:42 Advice for experienced talent
+- 00:29:46 Book recommendations
+
+## Transcript
+
 > This transcript is unedited YouTube auto-captions with speaker labels added by hand; proper nouns corrected, otherwise expect missing punctuation and mis-heard words.
 
 ### Introduction
@@ -2335,6 +2743,47 @@ So you wrote a cool blog post called, what is a custom GPT?
 
 2023-06-19 · CI4CC Community Call · https://www.imaurer.com/talks/ci4cc-chatgpt-plugins/
 
+> Language models hallucinate on medical questions because they predict what an answer should sound like. This 2023 CI4CC talk connects ChatGPT to a curated knowledge graph through a plugin. The grounded answers carry source URLs, and the ungrounded ones confuse melanoma stages.
+
+- Video: https://www.youtube.com/watch?v=PwbQb9rvXbg
+- Tags: knowledge-graphs, llm, chatgpt-plugins, precision-oncology
+
+## Key takeaways
+
+- Language models predict what an answer should sound like. They fail to communicate uncertainty, and they are not databases.
+- Grounding options in mid-2023: fine-tuning on institutional data, prompt enrichment with vector search, and tool use through plugins.
+- Code beats models when the answer can be codified. Python answered a math question about 118,000 times faster than GPT-4.
+- Knowledge graphs hold curated, auditable facts with an audit trail. Trustworthy AI pairs them with language models.
+- English is the programming language of a plugin API. The endpoint and field descriptions in the OpenAPI spec steer the model.
+- Without the plugin, ChatGPT confused stage III melanoma with metastatic melanoma. With it, answers carried source URLs from the knowledge base.
+- Prompt injection was already a real risk in mid-2023. Keep tool access read-only and keep a human in the loop for dangerous actions.
+
+## Summary
+
+Ian gave this talk to the Cancer Informatics for Cancer Centers (CI4CC) community in June 2023, three months after ChatGPT plugins launched. The topic is medical question answering. He explains why language models hallucinate on medical questions. They predict what an answer should sound like. They do not know when they do not know. They are not databases, and training freezes their knowledge at a cutoff date.
+
+He surveys the grounding strategies of the moment. NYU fine-tuned a small model on its own clinical notes. LangChain enriches prompts with vector similarity search and document compression. He also separates models from code. Python answered a simple math question about 118,000 times faster than GPT-4, so use code when you can codify the answer and a model when you cannot. Knowledge graphs hold the codifiable side for medicine. GenomOncology curators maintain one with a full audit trail behind every assertion.
+
+The demo connects ChatGPT to that knowledge graph through a plugin. Ian describes the API endpoints, fields, and responses in plain English, and ChatGPT reads the OpenAPI spec and calls them. The plugin annotates a VCF file, answers an FDA-approval question for BRAF V600E melanoma with source URLs, and breaks down a Genie patient cohort through Metabase. He then asks the same questions without the plugin. ChatGPT confuses stage III melanoma with metastatic melanoma and admits its knowledge cutoff.
+
+The closing section covers prompt injection, read-only tool access, human-in-the-loop review, OpenAI function calling, and the open-source model wave from the Hugging Face leaderboard to llama.cpp. He predicts capable models running behind hospital firewalls and asks cancer-center researchers to collaborate on grounded medical question answering.
+
+## Chapters
+
+- 00:00 Introduction and GenomOncology
+- 01:32 What medical QA is
+- 03:47 Hallucinations and why they happen
+- 07:45 Grounding strategies
+- 11:16 Models versus code
+- 13:03 Knowledge graphs
+- 16:43 ChatGPT plugins
+- 18:25 Demo of the knowledge graph plugin
+- 26:24 What the model does without plugins
+- 30:40 Closing thoughts on security and open models
+- 33:52 Next steps and collaboration
+
+## Transcript
+
 > This transcript comes from YouTube auto-captions, lightly grouped into paragraphs; proper nouns corrected, otherwise expect missing punctuation and mis-heard words.
 
 ### Introduction and GenomOncology
@@ -2504,6 +2953,50 @@ So you wrote a cool blog post called, what is a custom GPT?
 # Python in Biology and Genomics
 
 2018-03-07 · Talk Python To Me #154 · https://www.imaurer.com/talks/talk-python-154/
+
+> Ian talks with Michael Kennedy about Python in cancer genomics. GenomOncology uses Django, spaCy, and AsyncIO to interpret genomic variants and match patients to trials and therapies. The episode walks through the biology in plain terms first.
+
+- Episode: https://talkpython.fm/episodes/show/154/python-in-biology-and-genomics
+- Tags: python, genomics, bioinformatics, django, asyncio
+
+## Key takeaways
+
+- Python replaced Perl across much of bioinformatics and now sits alongside R in that space.
+- Sequencing costs fell from 3 billion dollars for the Human Genome Project to under a thousand dollars per genome.
+- Pipelines store only the variants against a reference genome. An average person carries about 30 million variants.
+- GenomOncology serves variant annotations and clinical trial matching through a Django REST Framework API.
+- spaCy extracts entities from free-text clinical notes, and a human confirms every suggestion before it enters the record.
+- One Python 3 process using AsyncIO and aiohttp kept pace with a multi-million dollar hardware sequencing pipeline.
+- Pex bundles a command line tool with its dependencies into one runnable file for clients.
+
+## Summary
+
+Ian Maurer joins Michael Kennedy to talk about Python in cancer genomics. Ian leads development at GenomOncology in Cleveland. The company helps oncologists and pathologists interpret genomic variants, find clinical trials, and match patients to approved therapies.
+
+Ian walks through the biology in plain terms. The human genome holds about 3 billion base pairs across 23 pairs of chromosomes. Sequencing pipelines record only the differences from a reference genome. Cancer arises from mutations that break the signaling pathways inside cells.
+
+The conversation then covers the software stack. GenomOncology builds its knowledge management system on Django and Django REST Framework. The team uses spaCy to extract structured facts from free-text clinical notes, Bokeh for server-side plots, Click and Pex for command line tools, and AsyncIO with aiohttp for a high throughput annotation pipeline. Django Channels powers a shared tumor board application over WebSockets.
+
+The episode closes with Ian's open source libraries, related and rigor, and a preview of PyCon 2018 in Cleveland.
+
+## Chapters
+
+- 00:00 Introduction
+- 01:44 From Commodore 64 to Python
+- 05:05 GenomOncology and Cancer Genomics
+- 09:42 The Scale of Genomic Data
+- 15:31 The Sequencing Pipeline
+- 18:43 Variant Interpretation and Decision Support
+- 20:45 The Software Stack
+- 27:17 Natural Language Processing with spaCy
+- 31:27 Packaging CLI Tools with Click and Pex
+- 33:45 High Throughput Annotation with AsyncIO
+- 37:09 Django Channels and Tumor Boards
+- 41:30 Open Source Libraries
+- 48:39 PyCon in Cleveland
+- 53:35 Final Questions and Advice
+
+## Transcript
 
 ### Introduction
 
@@ -2835,7 +3328,12 @@ So you wrote a cool blog post called, what is a custom GPT?
 
 # PangoPup
 
-2026-08-01 · https://www.imaurer.com/projects/pangopup/
+2026-08-01 · active · https://www.imaurer.com/projects/pangopup/
+
+> An open-source, GPL-licensed Rust service that runs the Pangolin model locally for fast splice predictions on GRCh38 variants.
+
+- Repository: https://github.com/genomoncology/pangopup
+- Tags: rust, genomics, open-source
 
 PangoPup is an open-source, GPL-licensed Rust service built on the Pangolin model. It provides fast, local splice predictions for GRCh38 variants. Bioinformatics and clinical genomics teams can run it on their own hardware and keep variant data inside their walls. The project is active.
 
@@ -2843,7 +3341,12 @@ PangoPup is an open-source, GPL-licensed Rust service built on the Pangolin mode
 
 # BioMCP
 
-2025-04-01 · https://www.imaurer.com/projects/biomcp/
+2025-04-01 · active · https://www.imaurer.com/projects/biomcp/
+
+> An open-source Python library, CLI, and MCP server that gives AI assistants and agents access to biomedical sources: ClinicalTrials.gov, PubMed/PubTator, MyVariant.info, cBioPortal, OncoKB, and FDA adverse-event data.
+
+- Repository: https://github.com/genomoncology/biomcp
+- Tags: mcp, python, open-source
 
 BioMCP is a focused biomedical tool layer for language models. It exposes structured, well-described tools for clinical-trial search, biomedical-literature retrieval, and genomic-variant lookup, designed so a model can act effectively without overwhelming its context window.
 
@@ -2853,7 +3356,12 @@ Three ways to use it: as a Python library, as a command-line interface, and as a
 
 # Precision Oncology Platform (POP)
 
-2012-01-01 · https://www.imaurer.com/projects/precision-oncology-platform/
+2012-01-01 · active · https://www.imaurer.com/projects/precision-oncology-platform/
+
+> GenomOncology's clinical decision-support platform. It matches a patient's tumor profile against curated knowledge of biomarkers, therapies, and clinical trials.
+
+- Website: https://genomoncology.com/our-solutions/
+- Tags: precision-oncology, knowledge-graph, clinical-decision-support
 
 I invented GenomOncology's Precision Oncology Platform. A knowledge-graph matching engine sits at its core and matches a patient's tumor profile against curated knowledge of biomarkers, therapies, and clinical trials. Clinical labs and cancer centers use it to turn sequencing results into reportable findings and treatment options.
 
@@ -2862,6 +3370,13 @@ I invented GenomOncology's Precision Oncology Platform. A knowledge-graph matchi
 # Cancer Informatics for Cancer Centers: Sharing Ideas on How to Build an AI-Ready Informatics Ecosystem for Radiation Oncology
 
 2023-09-01 · JCO Clinical Cancer Informatics · https://www.imaurer.com/papers/ci4cc-ai-ready-informatics/
+
+> This report distills a CI4CC symposium on precision medicine in radiation oncology. It shares lessons for data acquisition, management, representation, and sharing. Those lessons prepare radiation oncology for safe integration of AI into clinical care.
+
+- Authors: Danielle S. Bitterman, Michael F. Gensheimer, and the CI4CC working group (27 authors, incl. Ian Maurer)
+- DOI: https://doi.org/10.1200/cci.23.00136
+- PubMed: https://pubmed.ncbi.nlm.nih.gov/38055914/
+- Tags: clinical-ai, informatics, ci4cc
 
 The Cancer Informatics for Cancer Centers (CI4CC) community wrote this paper to answer a practical question: what does a cancer center need in place before AI can help in the clinic? The answer is mostly not models. It is data infrastructure, standards, governance, and workflows that make clinical data usable and keep humans responsible for decisions. Radiation oncology serves as the working example because its data is already digital and structured.
 
@@ -2875,6 +3390,13 @@ Links: [DOI](https://doi.org/10.1200/cci.23.00136) · [PubMed](https://pubmed.nc
 
 2020-07-01 · Journal of the American Medical Informatics Association (JAMIA) · https://www.imaurer.com/papers/my-cancer-genome-trial-curation/
 
+> Cancer trials describe eligibility in free text. This paper presents a structured data model and curation workflow that turn trials into computable records of disease, biomarker, and treatment cohorts. Curators applied it to more than 5,000 oncology trials published on My Cancer Genome.
+
+- Authors: Neha Jain, Kathleen F. Mittendorf, Marilyn Holt, Michele Lenoue-Newton, Ian Maurer, Cindy Miller, Matthew Stachowiak, Megan Botyrius, James Cole, Christine Micheel, Mia Levy
+- DOI: https://doi.org/10.1093/jamia/ocaa066
+- PubMed: https://pubmed.ncbi.nlm.nih.gov/32483629/
+- Tags: clinical-trials, precision-oncology, knowledge-base
+
 Cancer clinical trials are described in free text. A human can read an eligibility section; software cannot match patients against it. This paper, written with the My Cancer Genome team at Vanderbilt-Ingram Cancer Center, describes a structured data model for cancer clinical trials and the curation workflow that fills it. Curators translate each trial's diseases, biomarkers, and eligibility criteria into structured records. Those records power automated matching between a patient's tumor profile and the trials that fit it.
 
 GenomOncology built the curation software and the matching engine behind this work. The model described here still underlies our trial-matching products. The workflow lesson aged well: curated, structured knowledge is what turns a pile of documents into something a machine can act on. That same lesson now drives how we build tools for AI agents.
@@ -2886,6 +3408,13 @@ Links: [DOI](https://doi.org/10.1093/jamia/ocaa066) · [PubMed](https://pubmed.n
 # AACR Project GENIE: Powering Precision Medicine through an International Consortium
 
 2017-08-01 · Cancer Discovery · https://www.imaurer.com/papers/aacr-project-genie/
+
+> AACR Project GENIE pools clinical-grade cancer genomic data and clinical outcomes from institutions worldwide into one shared registry. The first public release covered about 19,000 samples. Early analysis estimated that more than 30 percent of tumors carry a clinically actionable alteration.
+
+- Authors: AACR Project GENIE Consortium
+- DOI: https://doi.org/10.1158/2159-8290.CD-17-0151
+- PubMed: https://pubmed.ncbi.nlm.nih.gov/28572459/
+- Tags: genomics, precision-oncology, data-sharing
 
 AACR Project GENIE pools tumor sequencing results and clinical data from major cancer centers into one shared registry. The first data release described here covered nearly 19,000 patients. The registry lets researchers ask questions no single institution could answer alone: how often a mutation appears in a rare cancer, or how patients with a given variant fared on a given therapy.
 

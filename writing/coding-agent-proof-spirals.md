@@ -2,6 +2,10 @@
 
 2026-10-05 · https://www.imaurer.com/writing/coding-agent-proof-spirals/
 
+> Coding agents on long tasks sometimes start writing checks of their checks. This post describes that proof spiral, why workflow rules cause it, and how to stop it. The full skill is a gist you can drop into your own agent setup.
+
+- Tags: coding agents, agent design, skills
+
 ![A proof spiral: Build sits at the center, and each loop outward adds a larger step: check, record the check, review the record, check the checker. The spiral never reaches Ship.](/images/coding-agent-proof-spirals.png)
 
 I work with coding agents on long tasks where they plan and develop on their own. Most of the time it works. Every so often an agent falls into an anti-pattern I call a proof spiral. It starts writing checks of its checks.

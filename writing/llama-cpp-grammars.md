@@ -2,6 +2,10 @@
 
 2023-09-06 · https://www.imaurer.com/writing/llama-cpp-grammars/
 
+> Grammars constrain llama.cpp output token by token. My biomedical extraction pipeline went from 15 to 20 percent malformed JSON to none. Extraction accuracy improved by about 25 percent.
+
+- Tags: llama.cpp, grammars, GBNF, data extraction, biomedical
+
 Context-free grammars have increased the accuracy of my large language model-based biomedical data extraction pipeline.
 
 The [llama.cpp](https://github.com/ggerganov/llama.cpp) project, which is a high-performance library for running LLMs locally on CPUs, GPUs, and Apple's Metal graphics platform (e.g M1, M2), has [recent added](https://github.com/ggerganov/llama.cpp/pull/1773) the support of grammars to guide and constrain the output of the LLM.

@@ -2,6 +2,50 @@
 
 2018-03-07 · Talk Python To Me #154 · https://www.imaurer.com/talks/talk-python-154/
 
+> Ian talks with Michael Kennedy about Python in cancer genomics. GenomOncology uses Django, spaCy, and AsyncIO to interpret genomic variants and match patients to trials and therapies. The episode walks through the biology in plain terms first.
+
+- Episode: https://talkpython.fm/episodes/show/154/python-in-biology-and-genomics
+- Tags: python, genomics, bioinformatics, django, asyncio
+
+## Key takeaways
+
+- Python replaced Perl across much of bioinformatics and now sits alongside R in that space.
+- Sequencing costs fell from 3 billion dollars for the Human Genome Project to under a thousand dollars per genome.
+- Pipelines store only the variants against a reference genome. An average person carries about 30 million variants.
+- GenomOncology serves variant annotations and clinical trial matching through a Django REST Framework API.
+- spaCy extracts entities from free-text clinical notes, and a human confirms every suggestion before it enters the record.
+- One Python 3 process using AsyncIO and aiohttp kept pace with a multi-million dollar hardware sequencing pipeline.
+- Pex bundles a command line tool with its dependencies into one runnable file for clients.
+
+## Summary
+
+Ian Maurer joins Michael Kennedy to talk about Python in cancer genomics. Ian leads development at GenomOncology in Cleveland. The company helps oncologists and pathologists interpret genomic variants, find clinical trials, and match patients to approved therapies.
+
+Ian walks through the biology in plain terms. The human genome holds about 3 billion base pairs across 23 pairs of chromosomes. Sequencing pipelines record only the differences from a reference genome. Cancer arises from mutations that break the signaling pathways inside cells.
+
+The conversation then covers the software stack. GenomOncology builds its knowledge management system on Django and Django REST Framework. The team uses spaCy to extract structured facts from free-text clinical notes, Bokeh for server-side plots, Click and Pex for command line tools, and AsyncIO with aiohttp for a high throughput annotation pipeline. Django Channels powers a shared tumor board application over WebSockets.
+
+The episode closes with Ian's open source libraries, related and rigor, and a preview of PyCon 2018 in Cleveland.
+
+## Chapters
+
+- 00:00 Introduction
+- 01:44 From Commodore 64 to Python
+- 05:05 GenomOncology and Cancer Genomics
+- 09:42 The Scale of Genomic Data
+- 15:31 The Sequencing Pipeline
+- 18:43 Variant Interpretation and Decision Support
+- 20:45 The Software Stack
+- 27:17 Natural Language Processing with spaCy
+- 31:27 Packaging CLI Tools with Click and Pex
+- 33:45 High Throughput Annotation with AsyncIO
+- 37:09 Django Channels and Tumor Boards
+- 41:30 Open Source Libraries
+- 48:39 PyCon in Cleveland
+- 53:35 Final Questions and Advice
+
+## Transcript
+
 ### Introduction
 
 **[00:00]** Python is often used in big data situations. One of the more personal sources of large data sets is our very own genetic code. Of course, as Python grows stronger in data science, it's finding its way into biology and genetics. In this episode, you'll meet Ian Maurer. He's working to help make cancer a thing of the past. We'll dig into how Python is part of that journey. This is Talk Python To Me, episode 154, recorded February 9th, 2018. Welcome to Talk Python To Me, a weekly podcast on Python, the language, the libraries, the ecosystem,

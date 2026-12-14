@@ -2,6 +2,49 @@
 
 2024-04-16 · Talk Python To Me #456 · https://www.imaurer.com/talks/talk-python-456/
 
+> Ian returns to Talk Python To Me to explain custom GPTs. FastAPI and Pydantic generate the OpenAPI spec that powers a GPT's actions, and most of the work goes into endpoint and field descriptions. The episode also surveys prompt engineering, RAG, and local models as of early 2024.
+
+- Video: https://www.youtube.com/watch?v=FwmbJiKdAG0
+- Episode: https://talkpython.fm/episodes/show/456/building-gpt-actions-with-fastapi-and-pydantic
+- Tags: gpt-actions, fastapi, pydantic, llm, openai
+
+## Key takeaways
+
+- Custom GPTs wrap ChatGPT with a name, custom instructions, uploaded knowledge, and API actions defined by an OpenAPI spec.
+- FastAPI and Pydantic generate that OpenAPI spec, and most of the work goes into endpoint descriptions, field descriptions, and constraints.
+- An abstraction layer over model providers keeps switching cheap when cost or performance changes.
+- Prompt injection has no known solution. Design consequential actions around the worst case.
+- Custom instructions and uploaded knowledge are not protected. Anyone can extract them from a published GPT.
+- Retrieval augmented generation puts retrieved content into the prompt, and chunking and embedding choices decide what comes back.
+- Ian builds for experts in the loop. The model synthesizes information and the human validates the citations.
+
+## Summary
+
+Ian Maurer returns to Talk Python To Me six years after his first appearance. He and Michael Kennedy survey the LLM landscape as of January 2024. Ian explains how he uses ChatGPT 4 for coding: he thinks through edge cases and tests with the chatbot, then shapes the APIs himself. He compares hosted model APIs from OpenAI, Google, and Anthropic, and walks through token pricing with the DocsBot calculator.
+
+The middle of the conversation covers the building blocks. Ian describes client libraries such as LangChain and Simon Willison's LLM project, and argues for an abstraction layer over model providers. He explains prompt engineering, few-shot prompting, prompt injection, retrieval augmented generation, embeddings, chunking strategies, and vector databases. He also tours local model tools: LM Studio, llama.cpp, and quantized models such as Mistral 7B.
+
+The last third covers custom GPTs. A custom GPT wraps ChatGPT with a name, custom instructions, uploaded knowledge, and actions. Actions let the model call your API through an OpenAPI spec. Ian built PyPI GPT as a working example. FastAPI and Pydantic generate the spec, and most of the effort goes into endpoint and field descriptions. At GenomOncology he applies the same pattern to a curated genomics knowledge base. The expert stays in the loop and validates the citations.
+
+## Chapters
+
+- 00:00 Episode Introduction
+- 01:39 Catching Up Since 2018
+- 03:59 How Ian Uses LLMs
+- 09:15 Choosing an LLM API
+- 14:25 Client Libraries and Optionality
+- 17:40 LangChain and Prompt Injection
+- 21:00 Running Models Locally
+- 26:15 Prompt Engineering
+- 31:42 Retrieval Augmented Generation
+- 37:32 Vector Databases
+- 39:51 Custom GPTs and Actions
+- 48:33 The PyPI GPT Project
+- 55:12 GPTs for Precision Oncology
+- 1:01:09 Library Recommendations and Wrap Up
+
+## Transcript
+
 ### Episode Introduction
 
 **[00:00]** Do you know what custom GPTs are? They're configurable and shareable chat experiences with the name, logo, custom instructions, conversation starters, access to OpenAI tools, and custom API actions. And you can build them with Python. Ian Maurer has been doing just that and is here to share his experience building them. This is Talk Python To Me, episode 456, recorded January 22nd, 2024.

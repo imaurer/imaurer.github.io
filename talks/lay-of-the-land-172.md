@@ -2,6 +2,51 @@
 
 2024-06-27 · Lay of the Land #172 · https://www.imaurer.com/talks/lay-of-the-land-172/
 
+> Ian joins Jeffrey Stern on this Cleveland podcast to tell the GenomOncology story. They cover the falling cost of genome sequencing and the pathology workbench that about fifty labs use. Ian explains why clinical decision support needs curated knowledge behind the language model.
+
+- Video: https://www.youtube.com/watch?v=OBzKK5nDVfI
+- Episode: https://www.layoftheland.fm/172-ian-maurer-genomoncology-precision-oncology-convergence-of-genomics-ai-and-improving-c/
+- Tags: precision-oncology, genomics, ai, cleveland, clinical-trials
+
+## Key takeaways
+
+- Genome sequencing cost fell from three billion dollars to under a thousand over two decades, and analysis became the bottleneck GenomOncology was founded to solve.
+- GenomOncology won its first clients by building a free-data prototype, working behind firewalls at Ohio State, Roswell Park, and Pitt, and asking what those teams struggled with.
+- The pathology workbench cuts a molecular pathology report from about six hours of manual work to about fifteen minutes, and roughly fifty labs use it.
+- Fewer than five percent of cancer patients enroll in clinical trials, and matching software can surface candidates that manual review misses.
+- Ian argues language models cannot replace curated clinical knowledge because they hallucinate, encode bias, go out of date, and lack genomic scale.
+- Large language models predict the next token rather than search, so Ian pairs them with the GenomOncology knowledge base through retrieval and tool use.
+- Ian advises cancer patients to find an expert in their specific disease and to ask for genomic testing, because it is not yet standard of care.
+
+## Summary
+
+Jeffrey Stern hosts Ian Maurer, CTO of GenomOncology, on this Cleveland-focused podcast. They open with the falling cost of genome sequencing. The first human genome cost about three billion dollars and took thirteen years. A genome now costs under a thousand dollars and takes hours. GenomOncology was founded in Cleveland in 2012 to close the gap that remained: sequencing was getting cheap while the analysis still took months.
+
+Ian explains the company's path. The team built a research prototype on public Thousand Genomes data, used it to win engagements at Ohio State, Roswell Park, and Pitt, and asked those early partners what they struggled with. That listening produced the pathology workbench in 2013. About fifty labs now use it to validate sequencer output, classify variants, and report therapies and clinical trials. Later products exposed the curated knowledge base as an API and added tumor board software and clinical trial matching.
+
+The conversation turns to AI. Ian describes testing GPT-3.5 and GPT-4 against his own business and finding that a model which predicts the next token cannot serve as clinical decision support. It hallucinates, carries bias, goes stale, and does not operate at genomic scale. He argues that language models understand intent while curated knowledge bases supply facts, and he is building an oncologist assistant that connects a chatbot to the GenomOncology API through retrieval and tool use.
+
+Ian closes with advice. Cancer patients should find a specialist in their disease and ask for genomic testing. Young people should combine computer science with another field such as bioinformatics. Founders should expect long timelines, because startups fail only when somebody gives up.
+
+## Chapters
+
+- 00:00:00 Cold open and introduction
+- 00:04:14 Exponential cost declines in genomics
+- 00:07:01 Founding of GenomOncology
+- 00:08:28 Chasing the hardest problems
+- 00:14:05 What precision oncology means
+- 00:18:32 Early days and first products
+- 00:25:26 Reducing the burden on doctors
+- 00:32:08 Evolution of the product line
+- 00:37:05 Measuring outcomes and efficacy
+- 00:39:42 Implications of AI
+- 00:44:25 Building an oncologist assistant
+- 00:48:42 Convergence of sequencing and AI
+- 00:52:33 Advice for cancer patients
+- 00:54:55 Lessons from company building and Cleveland
+
+## Transcript
+
 > This transcript is unedited YouTube auto-captions; proper nouns corrected, otherwise expect missing punctuation and mis-heard words.
 
 ### Cold open and introduction

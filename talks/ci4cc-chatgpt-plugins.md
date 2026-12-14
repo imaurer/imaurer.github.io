@@ -2,6 +2,47 @@
 
 2023-06-19 · CI4CC Community Call · https://www.imaurer.com/talks/ci4cc-chatgpt-plugins/
 
+> Language models hallucinate on medical questions because they predict what an answer should sound like. This 2023 CI4CC talk connects ChatGPT to a curated knowledge graph through a plugin. The grounded answers carry source URLs, and the ungrounded ones confuse melanoma stages.
+
+- Video: https://www.youtube.com/watch?v=PwbQb9rvXbg
+- Tags: knowledge-graphs, llm, chatgpt-plugins, precision-oncology
+
+## Key takeaways
+
+- Language models predict what an answer should sound like. They fail to communicate uncertainty, and they are not databases.
+- Grounding options in mid-2023: fine-tuning on institutional data, prompt enrichment with vector search, and tool use through plugins.
+- Code beats models when the answer can be codified. Python answered a math question about 118,000 times faster than GPT-4.
+- Knowledge graphs hold curated, auditable facts with an audit trail. Trustworthy AI pairs them with language models.
+- English is the programming language of a plugin API. The endpoint and field descriptions in the OpenAPI spec steer the model.
+- Without the plugin, ChatGPT confused stage III melanoma with metastatic melanoma. With it, answers carried source URLs from the knowledge base.
+- Prompt injection was already a real risk in mid-2023. Keep tool access read-only and keep a human in the loop for dangerous actions.
+
+## Summary
+
+Ian gave this talk to the Cancer Informatics for Cancer Centers (CI4CC) community in June 2023, three months after ChatGPT plugins launched. The topic is medical question answering. He explains why language models hallucinate on medical questions. They predict what an answer should sound like. They do not know when they do not know. They are not databases, and training freezes their knowledge at a cutoff date.
+
+He surveys the grounding strategies of the moment. NYU fine-tuned a small model on its own clinical notes. LangChain enriches prompts with vector similarity search and document compression. He also separates models from code. Python answered a simple math question about 118,000 times faster than GPT-4, so use code when you can codify the answer and a model when you cannot. Knowledge graphs hold the codifiable side for medicine. GenomOncology curators maintain one with a full audit trail behind every assertion.
+
+The demo connects ChatGPT to that knowledge graph through a plugin. Ian describes the API endpoints, fields, and responses in plain English, and ChatGPT reads the OpenAPI spec and calls them. The plugin annotates a VCF file, answers an FDA-approval question for BRAF V600E melanoma with source URLs, and breaks down a Genie patient cohort through Metabase. He then asks the same questions without the plugin. ChatGPT confuses stage III melanoma with metastatic melanoma and admits its knowledge cutoff.
+
+The closing section covers prompt injection, read-only tool access, human-in-the-loop review, OpenAI function calling, and the open-source model wave from the Hugging Face leaderboard to llama.cpp. He predicts capable models running behind hospital firewalls and asks cancer-center researchers to collaborate on grounded medical question answering.
+
+## Chapters
+
+- 00:00 Introduction and GenomOncology
+- 01:32 What medical QA is
+- 03:47 Hallucinations and why they happen
+- 07:45 Grounding strategies
+- 11:16 Models versus code
+- 13:03 Knowledge graphs
+- 16:43 ChatGPT plugins
+- 18:25 Demo of the knowledge graph plugin
+- 26:24 What the model does without plugins
+- 30:40 Closing thoughts on security and open models
+- 33:52 Next steps and collaboration
+
+## Transcript
+
 > This transcript comes from YouTube auto-captions, lightly grouped into paragraphs; proper nouns corrected, otherwise expect missing punctuation and mis-heard words.
 
 ### Introduction and GenomOncology
