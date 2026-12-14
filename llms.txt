@@ -12,7 +12,7 @@
 
 ## Writing
 
-- [Terminal Paste Boundaries and Voice Dictation](https://www.imaurer.com/writing/terminal-paste-boundaries.md): Why Wispr Flow Smart Formatting triggers Enter mid-sentence in Antigravity CLI over iPad and Termius, how terminal bracketed paste boundaries actually work, and a 200-line Python PTY wrapper that fixes it.
+- [Terminal Paste Boundaries and Voice Dictation](https://www.imaurer.com/writing/terminal-paste-boundaries.md): Why Wispr Flow Smart Formatting triggers Enter mid-sentence in Antigravity CLI over iPad and Termius, how terminal bracketed paste boundaries work, and a zero-dependency Python PTY wrapper that fixes it.
 - [Why I Built ThinkThen](https://www.imaurer.com/writing/why-i-built-thinkthen.md): Jev gave code a cheap, fast way to ask a question about text and get a probability back. ThinkThen wraps its three classifiers in ten plain functions, a command-line tool and 24 bindings. This post covers why I built it, what it gets wrong, and where it fits in cancer care.
 - [Coding Agent Proof Spirals](https://www.imaurer.com/writing/coding-agent-proof-spirals.md): Coding agents on long tasks sometimes start writing checks of their checks. This post describes that proof spiral, why workflow rules cause it, and how to stop it. The full skill is a gist you can drop into your own agent setup.
 - [Red, Green, Remove: Outside-In Tests for Coding Agents](https://www.imaurer.com/writing/red-green-remove-outside-in-tests.md): Coding agents write a small test for every step and never clean up. Cleanup skills help, but the better move is to stop making the pile. This post describes behavior first, grows tests red-green, and removes the scaffolding before landing.
