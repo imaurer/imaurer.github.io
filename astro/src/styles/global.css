@@ -38,10 +38,10 @@
   --text-faint: #a3aed0;
   --accent: #88c0d0;
   --accent-bright: #a8dbe8;
-  --accent-2: #81a1c1;
+  --accent-2: #8fb0d0;
   --accent-3: #5e81ac;
   --aurora-red: #bf616a;
-  --aurora-orange: #d08770;
+  --aurora-orange: #e0967e;
   --aurora-yellow: #ebcb8b;
   --aurora-green: #a3be8c;
   --aurora-purple: #b48ead;
@@ -60,12 +60,14 @@
   --bg-highlight: #d8dee9;
   --text: #2e3440;
   --text-muted: #3b4252;
-  --text-faint: #6b7089;
-  --accent: #5e81ac;
-  --accent-bright: #4c6a92;
-  --accent-2: #81a1c1;
-  --accent-3: #5e81ac;
-  --border: #d8dee9;
+  --text-faint: #4c566a;
+  --accent: #2e5688;
+  --accent-bright: #1e3f69;
+  --accent-2: #3b5e82;
+  --accent-3: #3b5e82;
+  --aurora-orange: #9c3d1e;
+  --aurora-yellow: #7a5200;
+  --border: #c8d0dc;
   --code-bg: #e5e9f0;
 }
 
@@ -106,6 +108,39 @@ a {
 a:hover {
   color: var(--accent-bright);
   text-decoration-color: currentColor;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0.75rem;
+  z-index: 100;
+  background: var(--bg-raised);
+  color: var(--text);
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  padding: 0.5rem 0.9rem;
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  text-decoration: none;
+}
+.skip-link:focus {
+  left: 0.75rem;
 }
 
 h1, h2, h3, h4 {
@@ -152,6 +187,31 @@ pre code {
   /* Shiki ships Nord dark colors; keep the block dark in light mode for contrast. */
   background-color: #2e3440 !important;
 }
+.code-wrap {
+  position: relative;
+  margin: 1.25rem 0;
+}
+.code-wrap pre {
+  margin: 0;
+  padding-right: 4.5rem;
+}
+.code-copy {
+  position: absolute;
+  top: 0.55rem;
+  right: 0.55rem;
+  background: #3b4252;
+  border: 1px solid #4c566a;
+  border-radius: 4px;
+  color: #d8dee9;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  padding: 0.25rem 0.55rem;
+  cursor: pointer;
+}
+.code-copy:hover {
+  color: #88c0d0;
+  border-color: #88c0d0;
+}
 
 blockquote {
   margin: 1.25rem 0;
@@ -187,14 +247,16 @@ blockquote {
 }
 .site-nav {
   display: flex;
-  align-items: baseline;
-  gap: 1.1rem;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem 1.1rem;
   font-family: var(--font-mono);
   font-size: 0.85rem;
 }
 .site-nav a {
   color: var(--text-muted);
   text-decoration: none;
+  padding: 0.25rem 0;
 }
 .site-nav a:hover,
 .site-nav a[aria-current='page'] {
@@ -206,7 +268,12 @@ blockquote {
   border: 1px solid var(--border);
   border-radius: 3px;
   color: var(--text-muted);
-  padding: 0.25rem 0.4rem;
+  padding: 0.45rem 0.55rem;
+  min-width: 36px;
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
   line-height: 0;
 }
@@ -505,4 +572,58 @@ th {
 img {
   max-width: 100%;
   height: auto;
+  border-radius: 4px;
+}
+
+@media (max-width: 600px) {
+  .container {
+    padding: 0 1rem;
+  }
+  main {
+    padding: 1.75rem 0 3rem;
+  }
+  h1 {
+    font-size: 1.5rem;
+  }
+  .site-header .container {
+    gap: 0.65rem;
+  }
+  .site-nav {
+    gap: 0.5rem 0.9rem;
+  }
+  .site-nav a,
+  .theme-toggle,
+  .site-footer .links a,
+  .md-actions .copy-md {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+  .site-footer .links a {
+    min-width: 44px;
+    justify-content: center;
+  }
+  .entry-list li {
+    flex-direction: column;
+    gap: 0.15rem;
+    padding: 0.6rem 0;
+    border-bottom: 1px solid color-mix(in srgb, var(--border) 45%, transparent);
+  }
+  .entry-list li:last-child {
+    border-bottom: 0;
+  }
+  .entry-list .date,
+  .entry-list .kind {
+    min-width: 0;
+  }
+  .chapters li {
+    flex-direction: column;
+    gap: 0.1rem;
+    padding: 0.35rem 0;
+  }
+  table {
+    display: block;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
 }

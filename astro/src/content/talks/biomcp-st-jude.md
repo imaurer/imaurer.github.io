@@ -32,7 +32,7 @@ chapters:
 > Timestamps match the published video. The recording was trimmed at the front, so the talk opens on Ian's first line.
 
 
-## Introduction: GenomOncology and precision oncology
+### Introduction: GenomOncology and precision oncology
 
 [00:00:00] but let's get into it. so, i'm ian. uh, i lead a company called GenomOncology. we've been around for about 13 years. uh, my colleague annab
 [00:00:05] is actually on the call, too. she's a senior developer that's actually now working on BioMCP pretty much full-time. so, you'll see her name a lot in the github repo, which is great. um and then you know what we do is really we
@@ -51,7 +51,7 @@ chapters:
 [00:02:27] i'll talk more about my history with like my attempts at this uh over the last three years. and so, i'm going to go over pre-training, then post-training. i'm gonna, you know, do a deep dive on model context protocol,
 [00:02:38] what it is, what BioMCP is. um, and then coding agents and biomedical agents kind of in this kind of this history like my errors tour effectively of of large
 
-## The pre-training era
+### The pre-training era
 
 [00:02:48] language models generative ai. so the pre-training error, right? um, this this happened basically three years ago. why did it happen now, not 10 years ago? it's really because of these four
 [00:02:58] things, right? we have the scaled compute. we got the gpus from nvidia. we've got the data. we've been collecting data on the internet for, you know, a couple decades at this point. the transformer architecture came out in
@@ -81,7 +81,7 @@ chapters:
 [00:07:22] it's chatgpt or claude or whatever one you prefer uh and i highly recommend you you you kind of learn this as a skill. like it's it's definitely a skill for for 2025 that's still relevant. people say that it's prompt engineering's out.
 [00:07:33] no, you still need to know how these large language models quote unquote think. once again, sorry for the anthropomorphizing. you need to learn how they think so that you can use them effectively and get get the results that you're looking for. um, another
 
-## Prompting techniques and RAG
+### Prompting techniques and RAG
 
 [00:07:45] technique that folks talk about is rag. so that stands for retrieval augmented generation. this is a great paper that you know was specific to the the medical domain where they showed uh how you take
 [00:07:55] a question, you take that question, you turn that into either a semantic query or a keyword query or you com combine them a hybrid query and you retrieve the
@@ -113,7 +113,7 @@ chapters:
 [00:12:39] there's diminishing returns just due to the cost, right? just and because there might be, you know, shortage of data as well. and so pre-training kind of hit a wall. so about a year ago, a little bit
 [00:12:50] over a year ago at this point, i was actually a little bit down. i was like, well, i think this llm thing might have just peaked. and that's okay. like i think i can do a lot of good with what we've got, but doesn't seem to be
 
-## Post-training and reasoning models
+### Post-training and reasoning models
 
 [00:13:00] getting better in 2024 seemed like kind of a down year. and then uh then basically what happened is the post-training era started. and it started with a model called 01 from uh
 [00:13:10] gpt from the um from openai and then deepseek happened in like december or january and everyone kind of freaked out. so what is this thing? what what
@@ -153,7 +153,7 @@ chapters:
 [00:19:26] high level to understand that there's this thing called reasoning models and the reasoning models are good at what's called tool use and and if you and i know that this is a fact they weren't good at it two or three years ago
 [00:19:36] because i've been i've been trying this stuff myself. um, and i've been excited about the idea of tool use since the beginning when chat gpd came out because this paper was was pretty early in llm
 
-## Knowledge graphs meet language models
+### Knowledge graphs meet language models
 
 [00:19:46] days. and it's basically talking about knowledge graphs, which is what my company has, and large language models and how they complement each other. and you can see it right here in the pros and cons, right? where, you know,
 [00:19:57] knowledge graphs are great. like you, a knowledge graph, if you're not familiar, is the idea that you have these nodes and they're connected to each other through relationships. so in our system we have diseases and drugs and genes and biomarkers and trials and therapies and
@@ -192,7 +192,7 @@ chapters:
 [00:25:59] you can tie it to what are called actions, which actions are basically, you know, the, you know, model context protocol v0ero effectively. it's a it was a wrapper around the open api spec
 [00:26:09] and you could actually have it call actions and i had it working like i could do a demo where it would call my precision oncology platform and bring bring back trial recommendations. once again it was you had to like coach it
 
-## Model Context Protocol
+### Model Context Protocol
 
 [00:26:20] though through the process and a normal person uh probably just wouldn't have the patience to actually do that. but then model context protocol comes out in november 2024 and i'll be honest i saw
 [00:26:31] it and i was like yeah that's great. it's open. it's an open standard. anthropic is not making it so you have to use anthropic to to use model context protocol. so i was like that's good. that's a big win. but it hadn't really
@@ -224,7 +224,7 @@ chapters:
 [00:31:19] meaning you give it a goal and it goes off and does the does a thing, right? it might take a minute. it might take 30 minutes. it may take 30 days. it's not not 30 days yet, but i'll talk more about what i mean about that in a in a
 [00:31:31] moment. um, but they manage the context and state over long running tasks and they're using reasoning to kind of to do stuff. so, those are my definitions. so,
 
-## What BioMCP is
+### What BioMCP is
 
 [00:31:41] an assistant and an agent can be given BioMCP. you know, they're basically a set of tools. and what BioMCP is is it's a library, a python library that has a
 [00:31:52] bunch of python functions that have been decorated with a tool decoration is what it's called, but it basically says, hey, this is a BioMCP tool. expose it as a
@@ -249,7 +249,7 @@ chapters:
 [00:35:23] usage if you have a free free account. if you have the $ 20 a month account, i'm pretty sure you can use claw desktop and you can turn on BioMCP. you can turn it on locally using the BioMCP uh program
 [00:35:35] from github. uh there's steps on how to do that. and then there's our remote server as well. and so let's go through a quick example and what why this is powerful and why this is useful, right?
 
-## Demos: trials, literature, variants
+### Demos: trials, literature, variants
 
 [00:35:46] and the first is clinical trials. gov rest api. so, if you've ever been to clinical trials. gov, i have quite a bit, um, you'll know that they their their website, their search engine, their
 [00:35:57] content is immense, right? and the website's way better than it was 5 years ago. uh, it's it's a really good search engine. uh, as far as search engine goes from a power perspective, right? they
@@ -320,7 +320,7 @@ chapters:
 [00:48:05] together uh what the issues are. so, so that's kind of like how you use it in in cloud code. um if i had the oh, wait.
 [00:48:16] there's so one of the big things i want to show is this idea of like a deep research thing and so i got a half an hour left and only a few more slides.
 
-## The biomedical research assistant
+### The biomedical research assistant
 
 [00:48:27] um, but there's a there's resources here and one of the resources i've created is a is a research assistant and this is basically a prompt and i'm actually working on a system uh that i'll be open
 [00:48:39] sourcing in a couple weeks that does this more um more deliberately and you'll see what and you'll i'm excited to show it to people and i'll i'll send
@@ -348,7 +348,7 @@ chapters:
 [00:52:42] of like getting getting some corrections around this stuff. and then once again, that's not this isn't a finished product, right? what you want to do is you use this as a researcher to save you time, right? save you five hours of
 [00:52:53] googling or 10 hours of googling and now it's a a much better launching point for for whatever research question you have. so, okay. so, and then oh lastly, um
 
-## Coding agents and what comes next
+### Coding agents and what comes next
 
 [00:53:07] BioMCP also, so here's my so this is like the predecessor to my whole cloud code thing that i'm going to talk about in a moment. i actually have this is actually codeex which is the opening
 [00:53:18] product on the left and on the right is a demo slide. well, once again, demo, sorry, demo markdown that i asked uh codeex to make for me. i said, " hey, i'm

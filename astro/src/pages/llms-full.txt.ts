@@ -7,7 +7,7 @@ export async function GET() {
   for (const kind of kinds) {
     const entries = await getCollection(
       kind,
-      ({ data }: { data: { external?: string } }) => !data.external
+      ({ data }: { data: { external?: string; draft?: boolean } }) => !data.external && !data.draft
     );
     entries.sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf());
     for (const entry of entries) {

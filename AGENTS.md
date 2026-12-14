@@ -4,12 +4,10 @@ Instructions for agents (and Ian) working in this repository.
 
 ## Orientation
 
-- This repo is imaurer.com. It holds two sites.
-- Legacy MkDocs Material site on `main` (docs/, mkdocs.yml, `uv run mkdocs build`). It serves production until cutover.
-- Astro redesign in `astro/` on the `astro-redesign` branch. See `astro/STATUS.md` for build history.
+- This repo is `www.imaurer.com`, built with Astro 5 in `astro/` on `main` and deployed to GitHub Pages via `.github/workflows/ci.yml`.
 - Dev server: `cd astro && npm exec -- astro dev --host 0.0.0.0 --port 4321` (bind 0.0.0.0 for network preview). Restart only for schema changes; it hot-reloads everything else.
 - Build: `cd astro && npm run build` writes to `astro/dist/`.
-- Never push without Ian's go. Production cutover happens only on Ian's explicit approval.
+- Never push without Ian's explicit go.
 
 ## Design system facts
 
@@ -21,16 +19,7 @@ Instructions for agents (and Ian) working in this repository.
 
 ## Writing voice rules
 
-Copy for this site follows these rules verbatim:
-
-- Subject-verb-object constructions.
-- No cleft sentences ("It was X that...", "What X did was...").
-- No contrastive appositives ("a pharmacologic action, not a mechanism").
-- No appended glosses (dash or comma tails that explain what you just named).
-- No trailing "which is / making / so that" clauses.
-- Descriptions are 2-3 tight sentences.
-- No hype.
-- No hard-wrapped Markdown paragraphs. One long line each; the editor wraps.
+Follow the workspace's single source of truth for Ian's voice in `repos/agents/skills/voice.md` (paired with `repos/agents/skills/deslop-prose.md`). Do not duplicate voice rules here. Never hard-wrap Markdown paragraphs.
 
 ## Checklists per content type
 
@@ -124,10 +113,9 @@ When the transcript does not already exist in notes, capture it first:
 Do these for each page added, no exceptions:
 
 ```
-[ ] Update astro/public/llms.txt with the page title + absolute .md twin URL
+[ ] Confirm the entry appears in auto-generated /llms.txt and /llms-full.txt
 [ ] Confirm the .md twin route serves it (curl the dev server, expect text/markdown)
-[ ] Confirm it appears in /llms-full.txt
-[ ] Confirm the OG card generates (dist/og/<kind>/<slug>.png)
+[ ] Confirm the OG card generates (dist/og/<kind>/<slug>.png) or custom 1200x630 image exists
 [ ] Confirm RSS includes it (local posts only; externals and drafts stay out)
 [ ] npm run build passes
 [ ] Check the page renders on the dev preview

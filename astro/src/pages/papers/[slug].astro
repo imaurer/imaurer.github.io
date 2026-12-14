@@ -11,6 +11,17 @@ export async function getStaticPaths() {
 const { entry } = Astro.props;
 const { Content } = await render(entry);
 const fmt = (d: Date) => d.toISOString().slice(0, 10);
+const jsonLd = {
+  '@type': 'ScholarlyArticle',
+  headline: entry.data.title,
+  description: entry.data.description,
+  datePublished: entry.data.date.toISOString(),
+  url: `https://www.imaurer.com/papers/${entry.id}/`,
+  ...(entry.data.doi ? { sameAs: `https://doi.org/${entry.data.doi}` } : {}),
+  ...(entry.data.authors
+    ? { author: entry.data.authors.map((name) => ({ '@type': 'Person', name })) }
+    : {}),
+};
 ---
 
 <Base
@@ -18,20 +29,26 @@ const fmt = (d: Date) => d.toISOString().slice(0, 10);
   description={entry.data.description}
   ogType="article"
   ogImage={`/og/papers/${entry.id}.png`}
+  publishedTime={entry.data.date}
+  tags={entry.data.tags}
+  markdownPath={`/papers/${entry.id}.md`}
+  jsonLd={jsonLd}
 >
-  <h1>{entry.data.title}</h1>
-  <p class="meta-line">
-    {fmt(entry.data.date)}
-    {entry.data.venue && <span> · {entry.data.venue}</span>}
-    {entry.data.doi && (
-      <span> · <a href={`https://doi.org/${entry.data.doi}`}>doi:{entry.data.doi}</a></span>
-    )}
-    {entry.data.pmid && (
-      <span> · <a href={`https://pubmed.ncbi.nlm.nih.gov/${entry.data.pmid}/`}>PMID {entry.data.pmid}</a></span>
-    )}
-  </p>
-  {entry.data.authors && <p class="meta-line">{entry.data.authors.join(', ')}</p>}
-  <MarkdownActions path={`/papers/${entry.id}.md`} />
-  <Content />
+  <article>
+    <h1>{entry.data.title}</h1>
+    <p class="meta-line">
+      <time datetime={fmt(entry.data.date)}>{fmt(entry.data.date)}</time>
+      {entry.data.venue && <span> · {entry.data.venue}</span>}
+      {entry.data.doi && (
+        <span> · <a href={`https://doi.org/${entry.data.doi}`}>doi:{entry.data.doi}</a></span>
+      )}
+      {entry.data.pmid && (
+        <span> · <a href={`https://pubmed.ncbi.nlm.nih.gov/${entry.data.pmid}/`}>PMID {entry.data.pmid}</a></span>
+      )}
+    </p>
+    {entry.data.authors && <p class="meta-line">{entry.data.authors.join(', ')}</p>}
+    <MarkdownActions path={`/papers/${entry.id}.md`} />
+    <Content />
+  </article>
   <p class="more-link"><a href="/papers/">More papers →</a></p>
 </Base>

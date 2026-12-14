@@ -21,7 +21,7 @@ const fmt = (d: Date) =>
   {
     items.map((item) => (
       <li>
-        <span class="date">{fmt(item.date)}</span>
+        <time class="date" datetime={fmt(item.date)}>{fmt(item.date)}</time>
         {showKind && <span class="kind">{item.kind}</span>}
         <span>
           <a href={item.href}>{item.title}</a>

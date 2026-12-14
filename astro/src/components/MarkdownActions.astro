@@ -8,6 +8,7 @@ const { path } = Astro.props;
 <p class="md-actions">
   <button type="button" class="copy-md" data-md={path}>Copy Markdown</button>
   <a href={path}>View as Markdown →</a>
+  <span class="sr-only md-copy-status" aria-live="polite"></span>
 </p>
 
 <script>
@@ -15,14 +16,17 @@ const { path } = Astro.props;
     btn.addEventListener('click', async () => {
       const url = btn.dataset.md;
       if (!url) return;
+      const status = btn.parentElement?.querySelector('.md-copy-status');
       try {
         const res = await fetch(url);
         const text = await res.text();
         await navigator.clipboard.writeText(text);
         const original = btn.textContent;
         btn.textContent = 'copied';
+        if (status) status.textContent = 'Copied Markdown to clipboard.';
         setTimeout(() => {
           btn.textContent = original;
+          if (status) status.textContent = '';
         }, 1500);
       } catch {
         window.location.href = url;

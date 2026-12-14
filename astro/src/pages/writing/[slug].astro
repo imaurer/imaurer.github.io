@@ -11,31 +11,62 @@ export async function getStaticPaths() {
 const { post } = Astro.props;
 const { Content } = await render(post);
 const fmt = (d: Date) => d.toISOString().slice(0, 10);
+const ogImage = post.data.image ?? `/og/writing/${post.id}.png`;
+const isWide16x9 = ogImage.endsWith('why-i-built-thinkthen.png');
+const ogImageWidth = isWide16x9 ? 1600 : 1200;
+const ogImageHeight = isWide16x9 ? 900 : 630;
+const canonicalUrl = `https://www.imaurer.com/writing/${post.id}/`;
+const jsonLd = {
+  '@type': 'BlogPosting',
+  headline: post.data.title,
+  description: post.data.description,
+  datePublished: post.data.date.toISOString(),
+  ...(post.data.updated ? { dateModified: post.data.updated.toISOString() } : {}),
+  url: canonicalUrl,
+  mainEntityOfPage: canonicalUrl,
+  image: `https://www.imaurer.com${ogImage}`,
+  author: { '@id': 'https://www.imaurer.com/#person' },
+  publisher: { '@id': 'https://www.imaurer.com/#person' },
+  ...(post.data.tags ? { keywords: post.data.tags.join(', ') } : {}),
+};
 ---
 
 <Base
   title={post.data.title}
   description={post.data.description}
   ogType="article"
-  ogImage={post.data.image ?? `/og/writing/${post.id}.png`}
+  ogImage={ogImage}
+  ogImageWidth={ogImageWidth}
+  ogImageHeight={ogImageHeight}
+  publishedTime={post.data.date}
+  modifiedTime={post.data.updated}
+  tags={post.data.tags}
+  markdownPath={`/writing/${post.id}.md`}
+  jsonLd={jsonLd}
 >
-  <h1>{post.data.title}</h1>
-  <p class="meta-line">
-    {fmt(post.data.date)}
-    {post.data.updated && <span> · updated {fmt(post.data.updated)}</span>}
-    · {post.data.category}
-    {post.data.draft && <span class="draft-badge">draft</span>}
-  </p>
-  <MarkdownActions path={`/writing/${post.id}.md`} />
-  {
-    post.data.tags && (
-      <p>
-        {post.data.tags.map((t) => (
-          <span class="tag">{t}</span>
-        ))}
-      </p>
-    )
-  }
-  <Content />
+  <article>
+    <h1>{post.data.title}</h1>
+    <p class="meta-line">
+      <time datetime={fmt(post.data.date)}>{fmt(post.data.date)}</time>
+      {post.data.updated && (
+        <span>
+          {' '}· updated <time datetime={fmt(post.data.updated)}>{fmt(post.data.updated)}</time>
+        </span>
+      )}
+      · {post.data.category}
+      {post.data.draft && <span class="draft-badge">draft</span>}
+    </p>
+    <MarkdownActions path={`/writing/${post.id}.md`} />
+    {
+      post.data.tags && (
+        <p>
+          {post.data.tags.map((t) => (
+            <span class="tag">{t}</span>
+          ))}
+        </p>
+      )
+    }
+    <Content />
+  </article>
   <p class="more-link"><a href="/writing/">More writing →</a></p>
 </Base>
